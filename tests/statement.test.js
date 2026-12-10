@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isSelectSql } from '../server/sql/statement.js';
+import { isSelectSql } from '../backend/sql/statement.js';
 
 test('query detection handles comments and CTEs', () => {
   assert.equal(isSelectSql('-- list users\nSELECT id FROM users'), true);

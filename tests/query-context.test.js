@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildContext, coerceValue } from '../server/services/query-service.js';
+import { buildContext, coerceValue } from '../backend/services/query-service.js';
 
 test('buildContext reads declared locations, defaults and paging', () => {
   const endpoint = {

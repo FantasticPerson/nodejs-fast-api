@@ -7,7 +7,7 @@
 ## 功能
 
 - 浏览器管理台：新建、编辑、启停和删除接口。
-- 接口分组：默认分组与自定义分组按导航切换，编辑接口时可选择已有分组或直接输入新分组。
+- 接口分组：默认分组与自定义分组通过工具栏下拉框切换，编辑接口时可选择已有分组或直接输入新分组。
 - 数据源管理：MySQL / Oracle 连接配置、连接测试、表结构浏览。
 - 一键 CRUD：列表、详情、新增、更新、删除。
 - SQL 模板：安全绑定参数、条件标签、循环标签和显式原样拼接。
@@ -24,27 +24,31 @@
 - 调用日志：内存保留最近 200 条，不记录请求体和密码。
 - 密码保护：数据源密码使用 AES-256-GCM 加密保存。
 - SQLite 状态存储：数据源、接口、参数和调用统计使用 SQLite 持久化，不再全量重写 JSON 文件。
-- 零构建前端：不依赖 React/Vue，不需要单独构建静态页面。
+- Vue 3 管理台：使用 Vue Router 和 Element Plus，由 Vite 构建后输出到 `public/`。
+- 单页路由：管理台 `/magic`、操作手册 `/manual` 和根路径 `/` 均由同一个前端入口渲染，原有 HTTP API 路径保持不变。
 
 ## 技术要求
 
 - Node.js `>= 22.14`（使用内置 `node:sqlite`）。
 - Node 22 会把 `node:sqlite` 标记为实验特性，启动时可能输出 `ExperimentalWarning`；不影响当前功能和测试。
-- 管理台浏览器兼容 Chrome 102 及以上，样式不使用 `color-mix()` 等新版本专属语法。
+- 管理台浏览器兼容 Chrome 102 及以上，Vue 构建产物部署在 `public/`。
 - MySQL 驱动：`mysql2`。
 - Oracle 驱动：`oracledb`。
 - Oracle 11g、12c 及以上均可使用；分页统一使用 11g 兼容的 `ROWNUM` 写法。
 - Oracle 11g 必须使用 `node-oracledb` 的 Thick 模式，并安装 Oracle Client 库。默认 Thin 模式只支持 Oracle Database 12.1 及以上。
 
-服务端核心使用 Node 内置 `http`，没有强制引入 Express/Koa。这样可以保证数据库驱动缺失时管理台仍能启动，并且项目除数据库驱动外没有额外运行时依赖。核心 `handler` 使用标准 `(req, res)` 接口，后续如需接入 Express/Koa，可在外层挂载。
+后端 HTTP 层当前使用 Node 内置 `http`，数据库驱动仍是可选依赖；数据库驱动缺失时管理台仍能启动。前端使用 Vue 3 + Element Plus + Vite，构建产物写入 `public/`，服务端统一分发静态文件和前端路由。核心 `handler` 使用标准 `(req, res)` 接口，后续如需迁移 Fastify / Express / Koa，可在外层替换适配层。
 
 ## 快速开始
 
 ```bash
 cp .env.example .env
 npm install
+npm run build
 npm start
 ```
+
+`public/` 是构建产物目录且不提交，首次启动或更新前端代码后都必须先执行 `npm run build`。
 
 启动后打开：
 
@@ -66,11 +70,19 @@ npm install mysql2 oracledb
 curl http://127.0.0.1:3000/magic/api/health
 ```
 
-开发模式：
+后端开发模式：
 
 ```bash
 npm run dev
 ```
+
+前端热更新模式：
+
+```bash
+npm run dev:web
+```
+
+Vite 开发服务器默认运行在 `http://127.0.0.1:5173`，并把 `/magic/api` 和 `/openapi` 代理到 `http://127.0.0.1:3000`。运行时需要同时启动后端 `npm run dev`。
 
 ## 配置
 
@@ -122,7 +134,7 @@ npm run dev
 
 ### Oracle 数据源
 
-需要填写主机、端口、服务名或 SID、用户名和密码，默认端口为 `1521`。连接方式必须明确选择「服务名」或「SID」：服务名生成 `HOST:PORT/SERVICE_NAME`，SID 生成 `HOST:PORT:SID`。`schema` 可不填，默认使用用户名并转换为大写；也可以直接填写连接字符串覆盖主机和服务名 / SID 配置。
+需要填写主机、端口、服务名或 SID、用户名和密码，默认端口为 `1521`。连接方式必须明确选择「服务名」或「SID」：服务名生成 `HOST:PORT/SERVICE_NAME`，SID 生成 `HOST:PORT:SID`。`schema` 可不填，此时「浏览表」读取当前会话的默认 schema；要浏览其他 schema 下的表和视图，请填写准确的 Schema 名称并确保账号具备读取权限。也可以直接填写连接字符串覆盖主机和服务名 / SID 配置。
 
 连接 Oracle 11g 时，还需要安装 Oracle Client 库并启用 Thick 模式。通常使用可连接 11.2+ 的 Oracle 19c Instant Client：
 
@@ -413,7 +425,7 @@ x-api-token: <OPENAPI_TOKEN>
 ## 项目结构
 
 ```text
-server/
+backend/
   app.js                 管理 API、静态资源和路由分发
   index.js               启动入口与优雅退出
   driver-manager.js      MySQL / Oracle 连接池与执行适配
@@ -426,10 +438,14 @@ server/
   script/                脚本服务调度、Worker 沙箱和数据库 RPC
   services/              数据源、接口定义、共享脚本、查询、CRUD 业务逻辑
   sql/                   模板解析、表达式求值、标识符处理、脚本 SQL 绑定
-public/
-  index.html             管理台入口
-  js/                    原生 ESM 前端模块
-  styles.css             管理台样式
+frontend/
+  index.html             Vite 入口
+  vite.config.js         开发代理与构建配置，产物输出到 public/
+  src/                   Vue 3 应用、路由、视图、组件和状态管理
+    views/               管理台、接口、数据源、日志、文档和操作手册视图
+    components/          代码编辑器与 Element Plus 弹窗封装
+    styles/              管理台和操作手册样式
+public/                  前端构建产物，由 npm run build 生成，不提交
 plugins/                 可信服务端插件目录，默认从 PLUGINS_DIR 加载
 tests/                   Node 内置测试
 data/                    SQLite 状态库、旧 JSON、WAL 文件和密钥文件，默认不提交
@@ -438,13 +454,14 @@ data/                    SQLite 状态库、旧 JSON、WAL 文件和密钥文件
 ## 验证
 
 ```bash
+npm run build
 npm test
 npm run check
 ```
 
 当前自动化测试覆盖模板渲染、表达式求值、CRUD 生成、路径匹配、参数转换、密码加解密、SQLite 重启持久化与统计批量刷新、旧 JSON 迁移及失败回滚、schema v2 → v3 迁移、脚本 Worker 参数与共享脚本注入、脚本超时、事务提交与回滚、外部 HTTP 开关与白名单、插件加载、脚本编辑器补全与方法提取、接口与共享脚本版本快照和恢复、Oracle 11g 分页与元数据兼容、Oracle Thick 模式初始化、Oracle DML 自动提交、数据源只读持久化与 403 拦截、查询超时与连接中断路径，以及应用处理器级的管理鉴权、静态页面、SQL 预览、脚本试运行、超时响应和 OpenAPI 文档生成。
 
-真实 MySQL / Oracle 连接、数据库方言执行结果、浏览器视觉回归和真实端口启动不属于当前沙箱已验证范围，需要在有数据库和网络的环境中继续联调。
+自动化测试、Vite 构建、HTTP 冒烟和 Playwright 浏览器冒烟已通过；真实 MySQL / Oracle 连接和数据库方言执行结果仍需在具备数据库的环境验证。
 
 ## 内网离线部署
 

@@ -5,9 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { SqliteStore } from '../server/store.js';
-import { SecretBox } from '../server/security/secret-box.js';
-import { createApplication } from '../server/app.js';
+import { SqliteStore } from '../backend/store.js';
+import { SecretBox } from '../backend/security/secret-box.js';
+import { createApplication } from '../backend/app.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

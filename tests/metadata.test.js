@@ -1,6 +1,104 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getTableInfo } from '../server/metadata.js';
+import { getTableInfo, listTables } from '../backend/metadata.js';
+
+test('Oracle listTables reads the current schema when no schema is configured', async () => {
+  const calls = [];
+  const driverManager = {
+    async execute(datasource, sql, values) {
+      calls.push({ datasource, sql, values });
+      return {
+        rows: [
+          { NAME: 'USERS', TYPE: 'TABLE', COMMENT: '用户表' },
+          { NAME: 'ACTIVE_USERS', TYPE: 'VIEW', COMMENT: null }
+        ]
+      };
+    }
+  };
+
+  const tables = await listTables(
+    driverManager,
+    { type: 'oracle', username: 'app_user' }
+  );
+
+  assert.deepEqual(tables, [
+    { name: 'USERS', type: 'TABLE', comment: '用户表' },
+    { name: 'ACTIVE_USERS', type: 'VIEW', comment: '' }
+  ]);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].sql, /FROM user_tables/);
+  assert.match(calls[0].sql, /FROM user_views/);
+  assert.doesNotMatch(calls[0].sql, /all_objects/);
+  assert.deepEqual(calls[0].values, []);
+});
+
+test('Oracle listTables uses an explicit schema owner', async () => {
+  const calls = [];
+  const driverManager = {
+    async execute(datasource, sql, values) {
+      calls.push({ datasource, sql, values });
+      return { rows: [{ NAME: 'ORDERS', TYPE: 'TABLE', COMMENT: '订单表' }] };
+    }
+  };
+
+  const tables = await listTables(
+    driverManager,
+    { type: 'oracle', schema: 'report', username: 'app_user' }
+  );
+
+  assert.deepEqual(tables, [{ name: 'ORDERS', type: 'TABLE', comment: '订单表' }]);
+  assert.match(calls[0].sql, /FROM all_tables/);
+  assert.match(calls[0].sql, /FROM all_views/);
+  assert.deepEqual(calls[0].values, ['REPORT']);
+});
+
+test('Oracle metadata reads the current schema when no schema is configured', async () => {
+  const calls = [];
+  const driverManager = {
+    async execute(datasource, sql, values) {
+      calls.push({ datasource, sql, values });
+      if (sql.includes("SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')")) {
+        return { rows: [{ SCHEMA: 'app_schema' }] };
+      }
+      if (sql.includes('product_component_version')) {
+        return { rows: [{ VERSION: '12.2.0.1.0' }] };
+      }
+      if (sql.includes('user_tab_columns')) {
+        return {
+          rows: [
+            {
+              NAME: 'EMP_ID',
+              DATA_TYPE: 'NUMBER',
+              NULLABLE: 'N',
+              DEFAULT_VALUE: null,
+              POSITION: 1,
+              MAX_LENGTH: 22,
+              NUMERIC_PRECISION: 10,
+              NUMERIC_SCALE: 0,
+              IDENTITY_COLUMN: 'YES'
+            }
+          ]
+        };
+      }
+      return { rows: [{ NAME: 'EMP_ID' }] };
+    }
+  };
+
+  const table = await getTableInfo(
+    driverManager,
+    { type: 'oracle', username: 'app_user' },
+    'employees'
+  );
+
+  assert.equal(table.name, 'EMPLOYEES');
+  assert.equal(table.schema, 'app_schema');
+  assert.equal(table.columns[0].autoIncrement, true);
+  assert.deepEqual(table.primaryKeys, ['EMP_ID']);
+  assert.match(calls[2].sql, /FROM user_tab_columns/);
+  assert.match(calls[3].sql, /FROM user_constraints/);
+  assert.deepEqual(calls[2].values, ['EMPLOYEES']);
+  assert.deepEqual(calls[3].values, ['EMPLOYEES']);
+});
 
 test('Oracle metadata reads uppercase result keys and primary keys', async () => {
   const calls = [];

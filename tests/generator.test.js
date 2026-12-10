@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCrudDefinitions, slugifyTable } from '../server/generator.js';
+import { buildCrudDefinitions, slugifyTable } from '../backend/generator.js';
 
 function mysqlTable() {
   return {

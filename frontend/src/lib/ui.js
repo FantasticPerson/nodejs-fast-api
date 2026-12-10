@@ -1,20 +1,9 @@
-import { state } from './state.js';
-
-export function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
 export function methodClass(method) {
   return `method-${String(method || 'GET').toLowerCase()}`;
 }
 
-export function datasourceName(id) {
-  return state.datasources.find((item) => item.id === id)?.name || '未绑定数据源';
+export function datasourceName(id, datasources = []) {
+  return datasources.find((item) => item.id === id)?.name || '未绑定数据源';
 }
 
 export function formatDate(value) {
@@ -37,21 +26,8 @@ export function formatNumber(value) {
   return Number(value || 0).toLocaleString('zh-CN');
 }
 
-export function runtimeUrl(path) {
-  const base = state.config.openapiPath || '/openapi';
-  return `${location.origin}${base}${path === '/' ? '/' : path}`;
-}
-
-export function buildTestValues(params = []) {
-  const output = {};
-  for (const param of params) {
-    if (param.defaultValue !== null && param.defaultValue !== undefined && param.defaultValue !== '') {
-      output[param.name] = parseDefault(param.defaultValue, param.type || 'string');
-    } else {
-      output[param.name] = sampleValue(param.type || 'string', param.name);
-    }
-  }
-  return output;
+export function runtimeUrl(path, openapiPath = '/openapi') {
+  return `${location.origin}${openapiPath}${path === '/' ? '/' : path}`;
 }
 
 export function parseDefault(value, type) {
@@ -81,7 +57,23 @@ export function sampleValue(type, name = '') {
   return 'demo';
 }
 
-export function buildCurl(endpoint) {
+export function buildTestValues(params = []) {
+  const output = {};
+  for (const param of params) {
+    if (param.defaultValue !== null && param.defaultValue !== undefined && param.defaultValue !== '') {
+      output[param.name] = parseDefault(param.defaultValue, param.type || 'string');
+    } else {
+      output[param.name] = sampleValue(param.type || 'string', param.name);
+    }
+  }
+  return output;
+}
+
+export function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+export function buildCurl(endpoint, openapiPath = '/openapi') {
   const values = buildTestValues(endpoint.params || []);
   const runtimePath = (endpoint.path || '/').replace(/:([A-Za-z_][A-Za-z0-9_]*)/g, (_, name) =>
     encodeURIComponent(String(values[name] ?? 'value'))
@@ -104,7 +96,7 @@ export function buildCurl(endpoint) {
     query.set('page', '1');
     query.set('pageSize', '20');
   }
-  const url = `${runtimeUrl(runtimePath)}${query.size ? `?${query.toString()}` : ''}`;
+  const url = `${runtimeUrl(runtimePath, openapiPath)}${query.size ? `?${query.toString()}` : ''}`;
   const method = endpoint.method || 'GET';
   const lines = [`curl -X ${method} ${shellQuote(url)}`];
   if (Object.keys(body).length) {
@@ -112,10 +104,6 @@ export function buildCurl(endpoint) {
     lines.push(`  -d ${shellQuote(JSON.stringify(body, null, 2))}`);
   }
   return lines.join(' \\\n');
-}
-
-export function shellQuote(value) {
-  return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
 export function slugify(name) {
@@ -143,36 +131,6 @@ export async function copyText(text) {
     textarea.remove();
     return ok;
   }
-}
-
-export function showToast(message, type = 'info') {
-  const root = document.getElementById('toast-root');
-  if (!root) return;
-  const item = document.createElement('div');
-  item.className = `toast toast-${type}`;
-  item.textContent = message;
-  root.appendChild(item);
-  requestAnimationFrame(() => item.classList.add('toast-show'));
-  setTimeout(() => {
-    item.classList.remove('toast-show');
-    setTimeout(() => item.remove(), 220);
-  }, 3200);
-}
-
-export function setBusy(button, busy, busyLabel = '处理中…') {
-  if (!button) return;
-  if (busy) {
-    button.dataset.originalText = button.textContent;
-    button.disabled = true;
-    button.textContent = busyLabel;
-  } else {
-    button.disabled = false;
-    if (button.dataset.originalText) button.textContent = button.dataset.originalText;
-  }
-}
-
-export function syntaxValues(values) {
-  return JSON.stringify(values, null, 2);
 }
 
 export function errorMessage(error) {

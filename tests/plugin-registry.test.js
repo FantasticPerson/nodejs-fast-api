@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { PluginRegistry } from '../server/plugins.js';
+import { PluginRegistry } from '../backend/plugins.js';
 
 test('plugins load from files and expose namespaced actions', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'magic-plugins-'));

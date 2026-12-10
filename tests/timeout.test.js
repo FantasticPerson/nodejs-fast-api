@@ -6,7 +6,7 @@ import {
   normalizeTimeoutMs,
   resolveQueryTimeout,
   runWithTimeout
-} from '../server/timeout.js';
+} from '../backend/timeout.js';
 
 test('runWithTimeout rejects with DB_QUERY_TIMEOUT and runs cancellation once', async () => {
   let cancelCount = 0;

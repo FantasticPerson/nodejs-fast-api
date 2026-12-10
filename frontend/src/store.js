@@ -1,4 +1,11 @@
-export const state = {
+import { reactive } from 'vue';
+import { sampleValue } from './lib/ui.js';
+
+const savedTheme = localStorage.getItem('node-magic-theme') === 'dark' ? 'dark' : 'light';
+
+export const DEFAULT_API_GROUP = '';
+
+export const state = reactive({
   view: 'apis',
   datasources: [],
   endpoints: [],
@@ -22,8 +29,8 @@ export const state = {
   apiGroup: '',
   editor: null,
   modal: null,
-  theme: localStorage.getItem('node-magic-theme') || 'light'
-};
+  theme: savedTheme
+});
 
 export function createBlankEditor() {
   const firstDatasource = state.datasources[0];
@@ -56,7 +63,7 @@ export function createBlankEditor() {
 
 export function cloneEditor(endpoint) {
   return {
-    ...structuredClone(endpoint),
+    ...JSON.parse(JSON.stringify(endpoint)),
     engine: endpoint.engine || 'sql',
     scriptCode: endpoint.scriptCode || '',
     allowHttp: Boolean(endpoint.allowHttp),
@@ -74,7 +81,8 @@ export function cloneEditor(endpoint) {
     testPage: 1,
     testPageSize: endpoint.pagination?.maxPageSize ? Math.min(20, endpoint.pagination.maxPageSize) : 20,
     testResponse: null,
-    renderResponse: null
+    renderResponse: null,
+    scriptLogs: []
   };
 }
 
@@ -82,7 +90,20 @@ function buildInitialValues(params) {
   const values = {};
   for (const param of params) {
     if (param.defaultValue !== null && param.defaultValue !== undefined && param.defaultValue !== '') {
-      values[param.name] = parsesDefault(param.defaultValue, param.type);
+      const type = param.type;
+      if (type === 'number') values[param.name] = Number(param.defaultValue);
+      else if (type === 'boolean') values[param.name] = String(param.defaultValue).toLowerCase() === 'true';
+      else if (type === 'json') {
+        try {
+          values[param.name] = JSON.parse(param.defaultValue);
+        } catch {
+          values[param.name] = param.defaultValue;
+        }
+      } else if (type === 'array') {
+        values[param.name] = String(param.defaultValue).split(',').map((item) => item.trim());
+      } else {
+        values[param.name] = param.defaultValue;
+      }
     } else {
       values[param.name] = sampleValue(param.type, param.name);
     }
@@ -90,26 +111,24 @@ function buildInitialValues(params) {
   return values;
 }
 
-function parsesDefault(value, type) {
-  if (type === 'number') return Number(value);
-  if (type === 'boolean') return String(value).toLowerCase() === 'true' || String(value) === '1';
-  if (type === 'json') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
-  }
-  if (type === 'array') return String(value).split(',').map((item) => item.trim());
-  return value;
+export function endpointGroupName(endpoint) {
+  return String(endpoint?.group || '').trim();
 }
 
-export function sampleValue(type, name = '') {
-  if (type === 'number') return 1;
-  if (type === 'boolean') return true;
-  if (type === 'json') return { key: 'value' };
-  if (type === 'array') return ['a', 'b'];
-  if (type === 'date') return '2026-01-01T00:00:00Z';
-  if (/id/i.test(name)) return '1';
-  return 'demo';
+export function collectEndpointGroups(endpoints) {
+  const counts = new Map([[DEFAULT_API_GROUP, 0]]);
+  for (const endpoint of endpoints) {
+    const name = endpointGroupName(endpoint);
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return Array.from(counts, ([name, count]) => ({ name, count })).sort((left, right) => {
+    if (!left.name) return -1;
+    if (!right.name) return 1;
+    return left.name.localeCompare(right.name, 'zh-CN');
+  });
+}
+
+export function endpointSearchText(endpoint, datasources = state.datasources) {
+  const source = datasources.find((item) => item.id === endpoint.datasourceId)?.name || '';
+  return `${endpoint.name} ${endpoint.method} ${endpoint.path} ${source} ${endpointGroupName(endpoint)}`.toLowerCase();
 }

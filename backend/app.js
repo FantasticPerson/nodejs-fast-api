@@ -40,7 +40,10 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2'
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.map': 'application/json; charset=utf-8'
 };
 
 export function createApplication({
@@ -139,13 +142,8 @@ export function createApplication({
         return;
       }
 
-      if ((req.method === 'GET' || req.method === 'HEAD') && isUiPath(pathname)) {
+      if ((req.method === 'GET' || req.method === 'HEAD') && (isUiPath(pathname) || isManualPath(pathname))) {
         await serveFile(res, path.join(config.publicDir, 'index.html'), req.method);
-        return;
-      }
-
-      if ((req.method === 'GET' || req.method === 'HEAD') && isManualPath(pathname)) {
-        await serveFile(res, path.join(config.publicDir, 'manual.html'), req.method);
         return;
       }
 
@@ -488,7 +486,7 @@ async function serveFile(res, filePath, method) {
     if (extension === '.html') {
       res.setHeader(
         'Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'"
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'"
       );
     }
     if (method === 'HEAD') res.end();

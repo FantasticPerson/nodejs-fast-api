@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ScriptService } from '../server/script/script-service.js';
+import { ScriptService } from '../backend/script/script-service.js';
 
 function createLibraryService(code = '') {
   return {

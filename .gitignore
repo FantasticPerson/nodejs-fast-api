@@ -11,3 +11,6 @@ fastapi-npm-cache.tgz.sha256
 *.log
 coverage/
 out/
+
+# Vue build output
+/public/

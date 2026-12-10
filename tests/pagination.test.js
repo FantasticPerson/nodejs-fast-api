@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QueryService } from '../server/services/query-service.js';
-import { compileTemplate, renderTemplate } from '../server/sql/template.js';
-import { createQueryDeadline } from '../server/timeout.js';
+import { QueryService } from '../backend/services/query-service.js';
+import { compileTemplate, renderTemplate } from '../backend/sql/template.js';
+import { createQueryDeadline } from '../backend/timeout.js';
 
 function fakeDriver(total = 3) {
   const calls = [];

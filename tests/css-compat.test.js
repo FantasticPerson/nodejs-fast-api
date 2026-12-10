@@ -7,10 +7,12 @@ import { fileURLToPath } from 'node:url';
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('management styles remain compatible with Chrome 102', async () => {
-  const css = await fs.readFile(path.join(rootDir, 'public', 'styles.css'), 'utf8');
-  const manualCss = await fs.readFile(path.join(rootDir, 'public', 'manual.css'), 'utf8');
+  const stylesDir = path.join(rootDir, 'frontend', 'src', 'styles');
+  const css = await fs.readFile(path.join(stylesDir, 'app.css'), 'utf8');
+  const workbenchCss = await fs.readFile(path.join(stylesDir, 'workbench.css'), 'utf8');
+  const manualCss = await fs.readFile(path.join(stylesDir, 'manual.css'), 'utf8');
 
-  for (const stylesheet of [css, manualCss]) {
+  for (const stylesheet of [css, workbenchCss, manualCss]) {
     for (const pattern of [
       /color-mix\(/,
       /:has\(/,

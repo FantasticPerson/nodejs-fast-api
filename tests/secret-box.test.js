@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { SecretBox } from '../server/security/secret-box.js';
+import { SecretBox } from '../backend/security/secret-box.js';
 
 test('SecretBox encrypts and decrypts values with a generated key', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'node-magic-secret-'));

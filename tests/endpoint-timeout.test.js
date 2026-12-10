@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { SqliteStore } from '../server/store.js';
-import { EndpointService } from '../server/services/endpoint-service.js';
+import { SqliteStore } from '../backend/store.js';
+import { EndpointService } from '../backend/services/endpoint-service.js';
 
 test('endpoint timeout is persisted and invalid values are rejected', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'node-magic-endpoint-timeout-'));

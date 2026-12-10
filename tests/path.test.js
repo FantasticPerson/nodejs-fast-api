@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compilePath, endpointPathSignature, normalizeEndpointPath } from '../server/path.js';
+import { compilePath, endpointPathSignature, normalizeEndpointPath } from '../backend/path.js';
 
 test('path normalization and route matching work with path params', () => {
   assert.equal(normalizeEndpointPath('users/'), '/users');

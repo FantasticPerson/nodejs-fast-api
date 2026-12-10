@@ -5,7 +5,7 @@ import {
   DriverManager,
   normalizeOracleRows,
   unwrapModuleDefault
-} from '../server/driver-manager.js';
+} from '../backend/driver-manager.js';
 
 test('Oracle connect strings use service-name or SID syntax', () => {
   const base = { host: '10.0.0.10', port: 1521, serviceName: 'ORCL' };

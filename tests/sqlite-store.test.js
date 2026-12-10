@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { SqliteStore } from '../server/store.js';
-import { SecretBox } from '../server/security/secret-box.js';
+import { SqliteStore } from '../backend/store.js';
+import { SecretBox } from '../backend/security/secret-box.js';
 
 test('SQLite store persists datasource, endpoint, params and call stats across reopen', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'node-magic-sqlite-'));

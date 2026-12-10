@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateExpression } from '../server/sql/expression.js';
-import { compileTemplate, renderTemplate, TemplateError } from '../server/sql/template.js';
+import { evaluateExpression } from '../backend/sql/expression.js';
+import { compileTemplate, renderTemplate, TemplateError } from '../backend/sql/template.js';
 
 test('expression evaluator supports null checks and boolean logic', () => {
   assert.equal(evaluateExpression("name != null and name != ''", { name: 'Alice' }), true);

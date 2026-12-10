@@ -1,6 +1,6 @@
 # Node Magic API 内网离线部署指南
 
-更新时间：2026-11-19
+更新时间：2026-11-25
 
 适用环境：
 
@@ -293,6 +293,14 @@ npm ci --offline --no-audit --no-fund
 node -e "require('mysql2'); require('oracledb'); console.log('drivers ok')"
 ```
 
+构建前端：
+
+```bash
+npm run build
+```
+
+`public/` 是 Vite 构建产物目录，不在 Git 仓库中提交。每次更新前端源码后都必须重新执行 `npm run build`，否则 `npm start` 只能返回旧的静态产物或空的入口页。
+
 ### 5.4 `ENOTCACHED` 的处理
 
 如果出现：
@@ -336,7 +344,7 @@ Wants=network-online.target
 Type=simple
 User=root
 WorkingDirectory=/opt/deploy/fastapi
-ExecStart=/usr/local/bin/node /opt/deploy/fastapi/server/index.js
+ExecStart=/usr/local/bin/node /opt/deploy/fastapi/backend/index.js
 Restart=on-failure
 RestartSec=3
 Environment=LD_LIBRARY_PATH=/opt/oracle/instantclient_19_33
@@ -511,7 +519,7 @@ sudo tail -f /var/log/node-magic-api.log
 
 ```bash
 cd /opt/deploy/fastapi
-./node_modules/.bin/pm2 start server/index.js --name node-magic-api
+./node_modules/.bin/pm2 start backend/index.js --name node-magic-api
 ./node_modules/.bin/pm2 status
 ```
 
@@ -609,5 +617,6 @@ SQLite 主库、WAL 文件、旧 JSON 和密钥必须配套备份。只恢复状
 2. 备份 `data/`。
 3. 更新源码与 `package-lock.json`。
 4. 使用对应版本的离线 npm cache 执行 `npm ci --offline`。
-5. 启动服务。首次启动会从 `data/state.json` 在事务中导入到 `data/state.sqlite`，旧文件保留；迁移失败会回滚并拒绝启动。
-6. 检查健康接口、管理台、SQLite 状态库和数据库连接。
+5. 执行 `npm run build` 重新生成 `public/` 前端产物。
+6. 启动服务。首次启动会从 `data/state.json` 在事务中导入到 `data/state.sqlite`，旧文件保留；迁移失败会回滚并拒绝启动。
+7. 检查健康接口、管理台、SQLite 状态库和数据库连接。

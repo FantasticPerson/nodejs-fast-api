@@ -18,22 +18,34 @@ export async function listTables(driverManager, datasource) {
     }));
   }
 
-  const schema = oracleSchema(datasource);
+  const hasExplicitSchema = Boolean(String(datasource.schema || '').trim());
+  const schema = hasExplicitSchema ? oracleSchema(datasource) : '';
   const result = await driverManager.execute(
     datasource,
-    `SELECT object_name AS name, object_type AS type
-     FROM all_objects
-     WHERE owner = :p0
-       AND object_type IN ('TABLE', 'VIEW')
-       AND object_name NOT LIKE 'BIN$%'
-     ORDER BY object_name`,
-    [schema]
+    hasExplicitSchema
+      ? `SELECT table_name AS name, 'TABLE' AS type, COALESCE(comments, '') AS comment
+         FROM all_tables
+         WHERE owner = :p0
+         UNION ALL
+         SELECT view_name AS name, 'VIEW' AS type, '' AS comment
+         FROM all_views
+         WHERE owner = :p0
+         ORDER BY 1`
+      : `SELECT table_name AS name, 'TABLE' AS type, COALESCE(comments, '') AS comment
+         FROM user_tables
+         UNION ALL
+         SELECT view_name AS name, 'VIEW' AS type, '' AS comment
+         FROM user_views
+         ORDER BY 1`,
+    hasExplicitSchema ? [schema] : []
   );
-  return result.rows.map((row) => ({
-    name: readRow(row, 'name'),
-    type: readRow(row, 'type'),
-    comment: ''
-  }));
+  return result.rows
+    .map((row) => ({
+      name: readRow(row, 'name'),
+      type: readRow(row, 'type'),
+      comment: readRow(row, 'comment') || ''
+    }))
+    .filter((table) => Boolean(table.name));
 }
 
 export async function getTableInfo(driverManager, datasource, inputTableName) {
@@ -82,36 +94,58 @@ export async function getTableInfo(driverManager, datasource, inputTableName) {
     };
   }
 
-  const schema = oracleSchema(datasource);
+  const hasExplicitSchema = Boolean(String(datasource.schema || '').trim());
+  const schema = hasExplicitSchema
+    ? oracleSchema(datasource)
+    : await getOracleCurrentSchema(driverManager, datasource);
   const table = tableName.toUpperCase();
   const version = await getOracleDatabaseVersion(driverManager, datasource);
   const identityColumn = version >= 12 ? ',\n            c.identity_column AS identity_column' : '';
   const columnsResult = await driverManager.execute(
     datasource,
-    `SELECT c.column_name AS name,
-            c.data_type AS data_type,
-            c.nullable AS nullable,
-            c.data_default AS default_value,
-            c.column_id AS position,
-            c.data_length AS max_length,
-            c.data_precision AS numeric_precision,
-            c.data_scale AS numeric_scale${identityColumn}
-     FROM all_tab_columns c
-     WHERE c.owner = :p0 AND c.table_name = :p1
-     ORDER BY c.column_id`,
-    [schema, table]
+    hasExplicitSchema
+      ? `SELECT c.column_name AS name,
+              c.data_type AS data_type,
+              c.nullable AS nullable,
+              c.data_default AS default_value,
+              c.column_id AS position,
+              c.data_length AS max_length,
+              c.data_precision AS numeric_precision,
+              c.data_scale AS numeric_scale${identityColumn}
+       FROM all_tab_columns c
+       WHERE c.owner = :p0 AND c.table_name = :p1
+       ORDER BY c.column_id`
+      : `SELECT c.column_name AS name,
+              c.data_type AS data_type,
+              c.nullable AS nullable,
+              c.data_default AS default_value,
+              c.column_id AS position,
+              c.data_length AS max_length,
+              c.data_precision AS numeric_precision,
+              c.data_scale AS numeric_scale${identityColumn}
+       FROM user_tab_columns c
+       WHERE c.table_name = :p0
+       ORDER BY c.column_id`,
+    hasExplicitSchema ? [schema, table] : [table]
   );
   if (!columnsResult.rows.length) throw new NotFoundError(`表不存在：${schema}.${table}`);
 
   const keyResult = await driverManager.execute(
     datasource,
-    `SELECT acc.column_name AS name
-     FROM all_constraints ac
-     JOIN all_cons_columns acc
-       ON ac.owner = acc.owner AND ac.constraint_name = acc.constraint_name
-     WHERE ac.owner = :p0 AND ac.table_name = :p1 AND ac.constraint_type = 'P'
-     ORDER BY acc.position`,
-    [schema, table]
+    hasExplicitSchema
+      ? `SELECT acc.column_name AS name
+       FROM all_constraints ac
+       JOIN all_cons_columns acc
+         ON ac.owner = acc.owner AND ac.constraint_name = acc.constraint_name
+       WHERE ac.owner = :p0 AND ac.table_name = :p1 AND ac.constraint_type = 'P'
+       ORDER BY acc.position`
+      : `SELECT acc.column_name AS name
+       FROM user_constraints ac
+       JOIN user_cons_columns acc
+         ON ac.constraint_name = acc.constraint_name AND ac.table_name = acc.table_name
+       WHERE ac.table_name = :p0 AND ac.constraint_type = 'P'
+       ORDER BY acc.position`,
+    hasExplicitSchema ? [schema, table] : [table]
   );
   const primaryKeys = keyResult.rows.map((row) => readRow(row, 'name'));
 
@@ -149,6 +183,17 @@ async function getOracleDatabaseVersion(driverManager, datasource) {
     []
   );
   return Number.parseInt(String(readRow(result.rows[0], 'version') || ''), 10) || 0;
+}
+
+async function getOracleCurrentSchema(driverManager, datasource) {
+  const result = await driverManager.execute(
+    datasource,
+    `SELECT SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA') AS schema FROM DUAL`,
+    []
+  );
+  const schema = readRow(result.rows[0], 'schema');
+  if (!schema) throw new ValidationError('无法读取 Oracle 当前 Schema');
+  return String(schema);
 }
 
 export function normalizeColumn(input) {

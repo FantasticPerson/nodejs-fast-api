@@ -3,9 +3,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { SqliteStore } from '../server/store.js';
-import { EndpointService } from '../server/services/endpoint-service.js';
-import { ScriptLibraryService } from '../server/services/script-library-service.js';
+import { SqliteStore } from '../backend/store.js';
+import { EndpointService } from '../backend/services/endpoint-service.js';
+import { ScriptLibraryService } from '../backend/services/script-library-service.js';
 
 async function createStore() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'magic-script-version-'));

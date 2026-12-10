@@ -4,7 +4,7 @@ import {
   detectCompletionContext,
   extractLibraryMethods,
   getScriptCompletions
-} from '../public/js/script-completion.js';
+} from '../frontend/src/lib/script-completion.js';
 
 const libraryCode = `
 /** 用户辅助函数 */

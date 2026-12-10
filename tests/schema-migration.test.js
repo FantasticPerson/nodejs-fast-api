@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
-import { SqliteStore } from '../server/store.js';
+import { SqliteStore } from '../backend/store.js';
 
 test('existing schema v2 is upgraded without losing SQL endpoints', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'magic-schema-v2-'));

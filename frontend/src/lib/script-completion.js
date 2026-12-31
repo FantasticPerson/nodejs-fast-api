@@ -3,6 +3,8 @@ const TRANSACTION_CARET = TRANSACTION_SNIPPET.indexOf('\n') + 3;
 const QUERY_ONE_SNIPPET = "db.queryOne('SELECT ...', {  })";
 const QUERY_ONE_CARET = QUERY_ONE_SNIPPET.indexOf('{  }') + 2;
 const FETCH_SNIPPET = "http.fetch('https://api.example.com/path');";
+const HTTP_POST_SNIPPET = "const response = await http.post('https://api.example.com/path', { body: {  } });";
+const API_GET_SNIPPET = "const data = await api.get('/users/1');";
 
 function completion(label, detail, description, kind = 'property', extra = {}) {
   return {
@@ -20,7 +22,8 @@ const ROOT_OPTIONS = [
   completion('ctx', 'context', '当前脚本的完整受控上下文', 'object'),
   completion('params', 'object', 'ctx.params 的快捷别名，当前请求参数', 'object'),
   completion('db', 'database', '执行查询、写入和事务', 'object'),
-  completion('http', 'http', '受接口开关和白名单限制的外部 HTTP', 'object'),
+  completion('http', 'http', '第三方 HTTP；需接口开关和白名单命中', 'object'),
+  completion('api', 'internal api', '直接调用平台内已启用的接口', 'object'),
   completion('plugins', 'plugins', '调用 PLUGINS_DIR 中加载的服务端插件', 'object'),
   completion('libs', 'shared scripts', '已启用的共享脚本对象', 'object'),
   completion('logger', 'logger', '写入脚本日志，最多保留 100 条', 'object'),
@@ -45,7 +48,8 @@ const CTX_OPTIONS = [
   completion('request', 'object', '已移除敏感请求头的 query、body、path、headers', 'object'),
   completion('endpoint', 'object', '当前脚本接口的 id、name 和 allowHttp', 'object'),
   completion('db', 'database', '执行查询、写入和事务', 'object'),
-  completion('http', 'http', '受接口开关和白名单限制的外部 HTTP', 'object'),
+  completion('http', 'http', '第三方 HTTP；需接口开关和白名单命中', 'object'),
+  completion('api', 'internal api', '直接调用平台内已启用的接口', 'object'),
   completion('plugins', 'plugins', '调用已加载的服务端插件', 'object'),
   completion('libs', 'shared scripts', '已启用的共享脚本对象', 'object'),
   completion('logger', 'logger', '写入脚本日志', 'object'),
@@ -83,7 +87,22 @@ const TX_OPTIONS = [
 ];
 
 const HTTP_OPTIONS = [
-  completion('fetch', '(url, options = {})', '请求外部 HTTP；需接口开关和白名单命中', 'method', { call: true })
+  completion('fetch', '(url, options = {})', '请求第三方 HTTP；需接口开关和白名单命中', 'method', { call: true }),
+  completion('request', '(method, url, options = {})', '按方法请求第三方 HTTP', 'method', { call: true }),
+  completion('get', '(url, options = {})', '发送第三方 GET 请求', 'method', { call: true }),
+  completion('post', '(url, options = {})', '发送第三方 POST 请求', 'method', { call: true }),
+  completion('put', '(url, options = {})', '发送第三方 PUT 请求', 'method', { call: true }),
+  completion('patch', '(url, options = {})', '发送第三方 PATCH 请求', 'method', { call: true }),
+  completion('delete', '(url, options = {})', '发送第三方 DELETE 请求', 'method', { call: true })
+];
+
+const API_OPTIONS = [
+  completion('request', '(method, path, params = {})', '按方法直接调用平台内已启用接口', 'method', { call: true }),
+  completion('get', '(path, params = {})', '调用 GET 接口并返回原始数据', 'method', { call: true }),
+  completion('post', '(path, params = {})', '调用 POST 接口并返回原始数据', 'method', { call: true }),
+  completion('put', '(path, params = {})', '调用 PUT 接口并返回原始数据', 'method', { call: true }),
+  completion('patch', '(path, params = {})', '调用 PATCH 接口并返回原始数据', 'method', { call: true }),
+  completion('delete', '(path, params = {})', '调用 DELETE 接口并返回原始数据', 'method', { call: true })
 ];
 
 const LOGGER_OPTIONS = [
@@ -98,7 +117,9 @@ export const SCRIPT_API_QUICK_REFERENCE = [
   { label: 'db.', snippet: 'db.', description: '数据库方法' },
   { label: 'db.queryOne', snippet: QUERY_ONE_SNIPPET, caretOffset: QUERY_ONE_CARET, description: '查询单行' },
   { label: 'db.transaction', snippet: TRANSACTION_SNIPPET, caretOffset: TRANSACTION_CARET, description: '事务' },
+  { label: 'api.get', snippet: API_GET_SNIPPET, description: '平台接口' },
   { label: 'http.fetch', snippet: FETCH_SNIPPET, description: '外部请求' },
+  { label: 'http.post', snippet: HTTP_POST_SNIPPET, description: '第三方接口' },
   { label: 'ctx.plugins.', snippet: 'ctx.plugins.', description: '插件方法' },
   { label: 'ctx.libs.', snippet: 'ctx.libs.', description: '共享脚本' },
   { label: 'ctx.logger.', snippet: 'ctx.logger.', description: '脚本日志' }
@@ -162,6 +183,7 @@ function candidatesForChain(chain, { params, libraries, plugins }) {
     if (chain[1] === 'endpoint') return chain.length === 2 ? ENDPOINT_OPTIONS : [];
     if (chain[1] === 'db') return chain.length === 2 ? DB_OPTIONS : [];
     if (chain[1] === 'http') return chain.length === 2 ? HTTP_OPTIONS : [];
+    if (chain[1] === 'api') return chain.length === 2 ? API_OPTIONS : [];
     if (chain[1] === 'logger' || chain[1] === 'console') {
       return chain.length === 2 ? LOGGER_OPTIONS : [];
     }
@@ -172,6 +194,7 @@ function candidatesForChain(chain, { params, libraries, plugins }) {
   if (chain[0] === 'params') return chain.length === 1 ? paramOptions(params) : [];
   if (chain[0] === 'db') return chain.length === 1 ? DB_OPTIONS : [];
   if (chain[0] === 'http') return chain.length === 1 ? HTTP_OPTIONS : [];
+  if (chain[0] === 'api') return chain.length === 1 ? API_OPTIONS : [];
   if (chain[0] === 'tx') return chain.length === 1 ? TX_OPTIONS : [];
   if (chain[0] === 'logger' || chain[0] === 'console') {
     return chain.length === 1 ? LOGGER_OPTIONS : [];

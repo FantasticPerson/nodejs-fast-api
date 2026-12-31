@@ -215,6 +215,189 @@ test('script endpoints execute through the OpenAPI runtime and console', async (
   await fs.rm(harness.dir, { recursive: true, force: true });
 });
 
+test('script endpoints can call internal SQL and script APIs directly', async () => {
+  const harness = await createHarness();
+  const now = new Date().toISOString();
+  await harness.store.insertDatasource({
+    id: 'ds_internal',
+    name: 'internal-db',
+    type: 'mysql',
+    host: '127.0.0.1',
+    port: 3306,
+    username: 'user',
+    passwordEnc: harness.secretBox.encrypt('secret'),
+    database: 'demo',
+    serviceName: '',
+    connectString: '',
+    schema: '',
+    createdAt: now,
+    updatedAt: now
+  });
+  await harness.store.insertEndpoints([
+    {
+      id: 'api_user',
+      name: '用户详情',
+      method: 'GET',
+      path: '/users/:id',
+      datasourceId: 'ds_internal',
+      sql: 'SELECT id, name FROM users WHERE id = #{id} AND enabled = #{enabled}',
+      engine: 'sql',
+      scriptCode: '',
+      description: '',
+      group: '',
+      enabled: true,
+      allowRawSql: false,
+      allowHttp: false,
+      timeoutMs: 0,
+      params: [
+        { name: 'id', in: 'path', type: 'number', required: true, defaultValue: null, description: '' },
+        { name: 'enabled', in: 'query', type: 'boolean', required: true, defaultValue: null, description: '' }
+      ],
+      pagination: { enabled: false, maxPageSize: 100 },
+      responseMode: 'wrap',
+      createdAt: now,
+      updatedAt: now
+    },
+    {
+      id: 'api_echo',
+      name: '回显',
+      method: 'GET',
+      path: '/echo/:id',
+      datasourceId: 'ds_internal',
+      sql: '',
+      engine: 'script',
+      scriptCode: 'return { id: ctx.params.id, extra: ctx.params.extra, tenant: ctx.params.tenant };',
+      description: '',
+      group: '',
+      enabled: true,
+      allowRawSql: false,
+      allowHttp: false,
+      timeoutMs: 5000,
+      params: [
+        { name: 'id', in: 'path', type: 'number', required: true, defaultValue: null, description: '' },
+        { name: 'extra', in: 'query', type: 'string', required: false, defaultValue: null, description: '' },
+        { name: 'tenant', in: 'header', type: 'string', required: false, defaultValue: null, description: '' }
+      ],
+      pagination: { enabled: false, maxPageSize: 100 },
+      responseMode: 'raw',
+      createdAt: now,
+      updatedAt: now
+    },
+    {
+      id: 'api_combine',
+      name: '组合接口',
+      method: 'GET',
+      path: '/combine',
+      datasourceId: 'ds_internal',
+      sql: '',
+      engine: 'script',
+      scriptCode: `
+const user = await api.get('/users/42', { enabled: false });
+const echo = await ctx.api.get('/openapi/echo/5', { extra: 'x', tenant: 'tenant-a' });
+return { user, echo };
+`,
+      description: '',
+      group: '',
+      enabled: true,
+      allowRawSql: false,
+      allowHttp: false,
+      timeoutMs: 5000,
+      params: [],
+      pagination: { enabled: false, maxPageSize: 100 },
+      responseMode: 'wrap',
+      createdAt: now,
+      updatedAt: now
+    }
+  ]);
+
+  const calls = [];
+  harness.app.services.driverManager.execute = async (datasource, sql, values) => {
+    calls.push({ datasourceId: datasource.id, sql, values });
+    return { rows: [{ id: values[0], name: 'Ada' }], affectedRows: 0, insertId: null };
+  };
+
+  const res = await invoke(harness.app.handler, { url: '/openapi/combine' });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), {
+    code: 0,
+    message: 'ok',
+    data: {
+      user: [{ id: 42, name: 'Ada' }],
+      echo: { id: 5, extra: 'x', tenant: 'tenant-a' }
+    }
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].datasourceId, 'ds_internal');
+  assert.match(calls[0].sql, /SELECT id, name FROM users/);
+  assert.deepEqual(calls[0].values, [42, false]);
+
+  await harness.store.close();
+  await fs.rm(harness.dir, { recursive: true, force: true });
+});
+
+test('internal API calls reject cycles and disabled targets with stable error codes', async () => {
+  const harness = await createHarness();
+  const now = new Date().toISOString();
+  await harness.store.insertDatasource({
+    id: 'ds_cycle',
+    name: 'cycle-db',
+    type: 'mysql',
+    host: '127.0.0.1',
+    port: 3306,
+    username: 'user',
+    passwordEnc: harness.secretBox.encrypt('secret'),
+    database: 'demo',
+    serviceName: '',
+    connectString: '',
+    schema: '',
+    createdAt: now,
+    updatedAt: now
+  });
+  const scriptEndpoint = (id, path, scriptCode, enabled = true) => ({
+    id,
+    name: id,
+    method: 'GET',
+    path,
+    datasourceId: 'ds_cycle',
+    sql: '',
+    engine: 'script',
+    scriptCode,
+    description: '',
+    group: '',
+    enabled,
+    allowRawSql: false,
+    allowHttp: false,
+    timeoutMs: 5000,
+    params: [],
+    pagination: { enabled: false, maxPageSize: 100 },
+    responseMode: 'wrap',
+    createdAt: now,
+    updatedAt: now
+  });
+  await harness.store.insertEndpoints([
+    scriptEndpoint('api_self', '/self', "return await api.get('/self');"),
+    scriptEndpoint('api_a', '/a', "return await api.get('/b');"),
+    scriptEndpoint('api_b', '/b', "return await api.get('/a');"),
+    scriptEndpoint('api_disabled', '/disabled', 'return { ok: true };', false),
+    scriptEndpoint('api_call_disabled', '/call-disabled', "return await api.get('/disabled');")
+  ]);
+
+  const selfCall = await invoke(harness.app.handler, { url: '/openapi/self' });
+  assert.equal(selfCall.statusCode, 409);
+  assert.equal(JSON.parse(selfCall.body).errorCode, 'SCRIPT_API_CALL_CYCLE');
+
+  const indirectCycle = await invoke(harness.app.handler, { url: '/openapi/a' });
+  assert.equal(indirectCycle.statusCode, 409);
+  assert.equal(JSON.parse(indirectCycle.body).errorCode, 'SCRIPT_API_CALL_CYCLE');
+
+  const disabled = await invoke(harness.app.handler, { url: '/openapi/call-disabled' });
+  assert.equal(disabled.statusCode, 404);
+  assert.equal(JSON.parse(disabled.body).errorCode, 'INTERNAL_API_NOT_FOUND');
+
+  await harness.store.close();
+  await fs.rm(harness.dir, { recursive: true, force: true });
+});
+
 test('static UI and OpenAPI document are served', async () => {
   const harness = await createHarness();
   const page = await invoke(harness.app.handler, { url: '/' });

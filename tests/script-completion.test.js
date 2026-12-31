@@ -3,7 +3,8 @@ import test from 'node:test';
 import {
   detectCompletionContext,
   extractLibraryMethods,
-  getScriptCompletions
+  getScriptCompletions,
+  SCRIPT_API_QUICK_REFERENCE
 } from '../frontend/src/lib/script-completion.js';
 
 const libraryCode = `
@@ -143,6 +144,49 @@ test('core context exposes database, request, endpoint and logger hints', () => 
   const endpointSource = 'ctx.endpoint.';
   const endpointResult = getScriptCompletions({ source: endpointSource, caret: endpointSource.length });
   assert.deepEqual(endpointResult.options.map((item) => item.label), ['id', 'name', 'allowHttp']);
+});
+
+test('internal api client completes methods through api and ctx.api', () => {
+  const source = 'api.';
+  const result = getScriptCompletions({ source, caret: source.length });
+  assert.deepEqual(result.options.map((item) => item.label), [
+    'request',
+    'get',
+    'post',
+    'put',
+    'patch',
+    'delete'
+  ]);
+
+  const ctxSource = 'ctx.api.';
+  const ctxResult = getScriptCompletions({ source: ctxSource, caret: ctxSource.length });
+  assert.deepEqual(
+    ctxResult.options.map((item) => item.label),
+    ['request', 'get', 'post', 'put', 'patch', 'delete']
+  );
+  assert.ok(SCRIPT_API_QUICK_REFERENCE.some((item) => item.label === 'api.get'));
+});
+
+test('third-party http client completes fetch and method shorthands', () => {
+  const source = 'http.';
+  const result = getScriptCompletions({ source, caret: source.length });
+  assert.deepEqual(result.options.map((item) => item.label), [
+    'fetch',
+    'request',
+    'get',
+    'post',
+    'put',
+    'patch',
+    'delete'
+  ]);
+
+  const ctxSource = 'ctx.http.';
+  const ctxResult = getScriptCompletions({ source: ctxSource, caret: ctxSource.length });
+  assert.deepEqual(
+    ctxResult.options.map((item) => item.label),
+    ['fetch', 'request', 'get', 'post', 'put', 'patch', 'delete']
+  );
+  assert.ok(SCRIPT_API_QUICK_REFERENCE.some((item) => item.label === 'http.post'));
 });
 
 test('completion context is suppressed inside strings and comments', () => {

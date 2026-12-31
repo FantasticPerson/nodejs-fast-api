@@ -1,6 +1,6 @@
 # ROADMAP
 
-更新时间：2026-11-26
+更新时间：2026-12-31
 
 ## 当前阶段
 
@@ -40,6 +40,9 @@
 - Oracle 非查询语句启用 `autoCommit`，通过驱动选项测试确认 DML 执行后提交。
 - 数据源支持持久化只读设置；运行时对非查询 SQL 返回 HTTP 403 / `DATASOURCE_READ_ONLY`，只读数据源的 CRUD 生成仅保留查询接口。
 - 接口新增 `sql` / `script` 双引擎；脚本接口在独立 Worker 中执行，通过受控 `ctx` 提供参数、数据库、事务、外部 HTTP、共享脚本库和插件调用。
+- 脚本接口新增 `api` / `ctx.api` 内部接口调用，支持 `request` 与 `get/post/put/patch/delete`，直接调用平台内已启用接口并按声明位置映射 query、body、header 参数；返回目标接口原始业务数据，带未启用目标校验、循环调用检测、8 层调用链限制和 Worker 错误状态码传递。
+- 业务脚本第三方 HTTP 调用新增 `http.request` 与 `get/post/put/patch/delete` 快捷方法，支持 `options.query` 查询参数对象、数组多值、自动 JSON body、白名单配置提示和更明确的错误提示；继续要求接口开启「允许外部 HTTP」并命中 `SCRIPT_HTTP_ALLOWLIST`。
+- 修复 Oracle 数据源「浏览表」报 `ORA-00923`：Oracle 保留字 `comment` 曾被用作未加引号的别名，且 `ALL_TABLES` / `USER_TABLES` 不包含 `COMMENTS` 列；现改用 `ALL_TAB_COMMENTS` / `USER_TAB_COMMENTS` 左连接并以 `table_comment` 别名读取表、视图注释。
 - 接口列表使用分组下拉框：默认选中「默认分组」，自定义分组自动进入选项并显示接口数量；编辑接口时分组字段支持选择已有分组或手动输入。
 - 新增内置操作手册：管理台侧边栏可打开 `/manual`，覆盖数据源、CRUD、接口分组、SQL / 脚本接口、共享脚本、调试、文档和排错；项目 `AGENTS.md` 已要求功能变更同步更新手册。
 - 脚本数据库操作由主进程 RPC 执行，支持 MySQL / Oracle 手动事务，提交失败和脚本异常自动回滚。
@@ -127,6 +130,19 @@
 - `SCRIPT_HTTP_ALLOWLIST` 只限制目标域名，未覆盖 DNS rebinding 等高级 SSRF 场景。
 
 ## 最近验证
+
+2026-12-31：
+
+- `npm test`：88 项通过，0 失败（包含生产构建与全部单元测试）。
+- `npm run build`：通过，Vite 产物写入 `public/`。
+- 新增定向测试覆盖脚本 `api` / `ctx.api` 五种快捷方法、内部参数分发、SQL / 脚本接口跨引擎调用、返回原始数据、未启用目标、直接与间接循环调用、8 层调用链边界和错误状态码传递。
+- 新增定向测试覆盖第三方 HTTP 的 `http.post`、`ctx.http.request`、query 数组展开、请求头、JSON body、`set-cookie` 过滤、非法 query 和 GET body 拒绝。
+- Oracle 元数据测试确认浏览表 SQL 使用 `LEFT JOIN all_tab_comments` / `user_tab_comments`、`COALESCE(c.comments, '') AS table_comment`，不再使用保留字别名 `AS comment`，也不直接从 `all_tables` / `user_tables` 读取 `comments`。
+- 使用临时 SQLite 库在 `127.0.0.1:43129` 实际启动服务，`/magic/api/health`、`/manual`、`/magic/api/bootstrap`、`/magic/api/openapi.json` 均返回 HTTP 200；真实调用 `/openapi/combine` 成功经 `api.get('/echo/7', ...)` 返回 `{ id: 7, extra: 'x', tenant: 't1' }`。
+- 使用本地模拟第三方 HTTP 服务实测真实进程调用：脚本 `http.post` 成功返回 HTTP 200，query 为 `source=erp&tag=a&tag=b`，请求头 `x-request-source` 与 JSON body 均正确到达，响应未泄露 `set-cookie`。
+- 使用 1440px 无头 Chrome 截图核对 `/manual` 新增「调用平台内接口」章节，以及 JavaScript 业务脚本编辑页的 `api.get` 按钮、速查卡和说明文字，均正常显示且无横向溢出。
+- 使用 1440px 无头 Chrome 截图核对 `/manual` 新增「调用第三方接口」章节，以及编辑页 `http.post` 按钮、速查卡和 `SCRIPT_HTTP_ALLOWLIST` 白名单提示，均正常显示且无横向溢出。
+- 真实 MySQL / Oracle 数据库连接仍未验证；内部接口调用的 SQL 目标使用模拟驱动验证，Oracle `ORA-00923` 修复依据 Oracle 官方保留字与数据字典视图定义并通过 SQL 语句级测试，待在真实 Oracle 环境复测浏览表。
 
 2026-11-26：
 

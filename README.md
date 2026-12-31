@@ -11,7 +11,7 @@
 - 数据源管理：MySQL / Oracle 连接配置、连接测试、表结构浏览。
 - 一键 CRUD：列表、详情、新增、更新、删除。
 - SQL 模板：安全绑定参数、条件标签、循环标签和显式原样拼接。
-- JavaScript 业务脚本：在 Worker 中执行多查询、事务、共享脚本、HTTP 调用和服务端插件。
+- JavaScript 业务脚本：在 Worker 中执行多查询、事务、共享脚本、平台内接口直接调用、第三方 HTTP 调用和服务端插件。
 - 共享脚本库：公共业务函数可在多个脚本接口中以 `ctx.libs.名称.函数()` 复用。
 - 脚本编辑器补全：参数、上下文 API、共享脚本和插件方法按输入位置自动提示。
 - 内置操作手册：管理台侧边栏可直接打开 `/manual`，覆盖数据源、接口、脚本、分组、调试、文档和排错流程。
@@ -97,7 +97,7 @@ Vite 开发服务器默认运行在 `http://127.0.0.1:5173`，并把 `/magic/api
 | `OPENAPI_PATH` | `/openapi` | 生成接口的基础路径。 |
 | `QUERY_TIMEOUT_MS` | `30000` | 单个生成接口的数据库查询总超时，单位毫秒；设为 `0` 可关闭全局超时。 |
 | `SCRIPT_TIMEOUT_MS` | `30000` | 脚本接口默认执行超时；接口级 `timeoutMs` 可覆盖。 |
-| `SCRIPT_HTTP_ALLOWLIST` | 空 | 脚本 `http.fetch` 允许访问的域名列表，支持 `api.example.com` 和 `*.example.com`；为空时全部拒绝。 |
+| `SCRIPT_HTTP_ALLOWLIST` | 空 | 脚本 `http.fetch` / `http.request` 允许访问的域名列表，支持 `api.example.com` 和 `*.example.com`；为空时全部拒绝。 |
 | `SCRIPT_HTTP_MAX_RESPONSE_BYTES` | `1048576` | 脚本外部 HTTP 响应体大小上限。 |
 | `SCRIPT_WORKER_MEMORY_MB` | `128` | 单个脚本 Worker 的内存上限。 |
 | `PLUGINS_DIR` | `plugins` | 服务端插件目录，启动时加载其中的 `.js` / `.mjs` 文件。 |
@@ -302,7 +302,8 @@ return { ...user, source: 'script' };
 | `db.query(sql, params)` / `db.queryOne` | 执行查询，SQL 使用 `#{name}` 安全绑定。 |
 | `db.execute(sql, params)` | 执行写入并返回 `affectedRows`、`insertId`。 |
 | `db.transaction(async (tx) => {})` | 开启事务；`tx.query`、`tx.queryOne`、`tx.execute` 共享同一连接，异常自动回滚。 |
-| `http.fetch(url, options)` | 外部 HTTP；接口需开启「允许外部 HTTP」，且目标域名必须命中 `SCRIPT_HTTP_ALLOWLIST`。 |
+| `api.request(method, path, params)` | 直接调用平台内已启用的接口；`get/post/put/patch/delete` 为常用方法快捷方式，也支持 `ctx.api`。 |
+| `http.fetch(url, options)` | 第三方 HTTP；`request` 与 `get/post/put/patch/delete` 为快捷方式，也支持 `ctx.http`。接口需开启「允许外部 HTTP」，且目标域名必须命中 `SCRIPT_HTTP_ALLOWLIST`。 |
 | `ctx.libs` | 已启用的共享脚本对象，例如 `ctx.libs.helper.normalize(value)`。 |
 | `ctx.plugins` | 启动时从插件目录加载的服务端插件，例如 `ctx.plugins.pricing.calculate(input)`。 |
 
@@ -312,6 +313,43 @@ return { ...user, source: 'script' };
 - 不向脚本暴露 `require`、`process`、`fs`、`child_process`。
 - Worker 崩溃或超时会被主进程终止，未提交事务会回滚。
 - 脚本代码存储于 SQLite 明文，不要写入密钥或密码；敏感配置应放在环境变量或数据库加密配置中。
+
+### 直接调用平台内接口
+
+业务脚本可以通过 `api` 直接调用已启用的 SQL / JavaScript 接口，不经过网络、外部 HTTP 白名单或公开访问令牌：
+
+```javascript
+const user = await api.get('/users/1');
+const created = await api.post('/users', { name: ctx.params.name });
+return { user, created };
+```
+
+- 路径可以填写接口定义路径 `/users/1`，也可以填写发布路径 `/openapi/users/1`。
+- 路径参数直接写在路径中；其余参数对象会按目标接口声明的参数位置自动分发到 query、body 或 header，未声明的参数按请求方法进入 query 或 body。
+- 直接返回目标接口的原始业务数据，不再包装 `{ code, message, data }`。
+- 目标接口必须启用；不存在、未启用、参数校验失败或执行失败会抛出错误，可在脚本中 `try` / `catch`。
+- 不允许调用自身或形成循环调用，调用链最多 8 层（含当前接口）；脚本之间不会继承请求头或鉴权令牌。
+
+### 调用第三方接口
+
+业务脚本可以通过 `http` / `ctx.http` 调用第三方 HTTP 接口：
+
+```javascript
+const response = await http.post('https://api.example.com/orders', {
+  query: { source: 'erp' },
+  headers: { 'x-request-source': 'node-magic' },
+  body: { orderId: ctx.params.id }
+});
+
+if (!response.ok) throw new Error(`第三方接口返回 HTTP ${response.status}`);
+return response.data;
+```
+
+- 支持 `http.fetch(url, options)`、`http.request(method, url, options)` 及 `get/post/put/patch/delete`。
+- `options.query` 会追加到 URL 查询参数，数组展开为同名多值，`null` / `undefined` 忽略；`options.body` 为对象时自动序列化为 JSON。
+- 返回 `{ status, ok, headers, body, data }`；响应头不会返回 `set-cookie`。
+- 接口必须开启「允许外部 HTTP」，且目标域名命中服务端 `SCRIPT_HTTP_ALLOWLIST`；配置修改后需重启服务。
+- 只允许 `http` / `https`；第三方令牌等敏感信息不要明文写入脚本，应由服务端插件或受控配置提供。
 
 ### 脚本编辑器补全
 
@@ -459,7 +497,7 @@ npm test
 npm run check
 ```
 
-当前自动化测试覆盖模板渲染、表达式求值、CRUD 生成、路径匹配、参数转换、密码加解密、SQLite 重启持久化与统计批量刷新、旧 JSON 迁移及失败回滚、schema v2 → v3 迁移、脚本 Worker 参数与共享脚本注入、脚本超时、事务提交与回滚、外部 HTTP 开关与白名单、插件加载、脚本编辑器补全与方法提取、接口与共享脚本版本快照和恢复、Oracle 11g 分页与元数据兼容、Oracle Thick 模式初始化、Oracle DML 自动提交、数据源只读持久化与 403 拦截、查询超时与连接中断路径，以及应用处理器级的管理鉴权、静态页面、SQL 预览、脚本试运行、超时响应和 OpenAPI 文档生成。
+当前自动化测试覆盖模板渲染、表达式求值、CRUD 生成、路径匹配、参数转换、密码加解密、SQLite 重启持久化与统计批量刷新、旧 JSON 迁移及失败回滚、schema v2 → v3 迁移、脚本 Worker 参数与共享脚本注入、脚本超时、事务提交与回滚、第三方 HTTP 开关、白名单、query 与快捷方法、插件加载、脚本编辑器补全与方法提取、接口与共享脚本版本快照和恢复、Oracle 11g 分页与元数据兼容（含表/视图注释字典联查）、Oracle Thick 模式初始化、Oracle DML 自动提交、数据源只读持久化与 403 拦截、查询超时与连接中断路径，以及应用处理器级的管理鉴权、静态页面、SQL 预览、脚本试运行、超时响应和 OpenAPI 文档生成。
 
 自动化测试、Vite 构建、HTTP 冒烟和 Playwright 浏览器冒烟已通过；真实 MySQL / Oracle 连接和数据库方言执行结果仍需在具备数据库的环境验证。
 

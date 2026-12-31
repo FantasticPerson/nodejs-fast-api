@@ -11,7 +11,7 @@ import '../styles/manual.css';
       </a>
       <span class="manual-topbar-title">操作手册</span>
       <div class="manual-topbar-actions">
-        <span class="manual-updated">更新于 2026-11-26</span>
+        <span class="manual-updated">更新于 2026-12-31</span>
         <a class="manual-button" href="/magic">返回管理台</a>
       </div>
     </header>
@@ -171,7 +171,8 @@ WHERE id = #{id}</code></pre>
               <tr><td><code>ctx.plugins</code></td><td>服务端插件提供的 action</td></tr>
               <tr><td><code>ctx.logger</code></td><td>写入脚本运行日志</td></tr>
               <tr><td><code>db</code></td><td><code>query</code>、<code>queryOne</code>、<code>execute</code>、<code>transaction</code></td></tr>
-              <tr><td><code>http</code></td><td><code>fetch</code>，需接口开启外部 HTTP 且命中服务端白名单</td></tr>
+              <tr><td><code>api</code> / <code>ctx.api</code></td><td><code>request</code> 和 <code>get/post/put/patch/delete</code>，直接调用平台内已启用接口</td></tr>
+              <tr><td><code>http</code> / <code>ctx.http</code></td><td><code>fetch</code>、<code>request</code> 和 <code>get/post/put/patch/delete</code>，调用第三方 HTTP；需接口开启外部 HTTP 且命中服务端白名单</td></tr>
             </tbody>
           </table>
           <h3>返回数据</h3>
@@ -182,6 +183,27 @@ WHERE id = #{id}</code></pre>
 
 ctx.logger.info('loaded user', row.id);
 return row;</code></pre>
+          <h3>调用平台内接口</h3>
+          <p>脚本可以通过 <code>api</code> 或 <code>ctx.api</code> 直接调用已启用的 SQL / JavaScript 接口，不需要经过外部 HTTP 白名单，也不会继承当前请求的鉴权令牌。</p>
+          <pre class="manual-code"><code>const user = await api.get('/users/1');
+const created = await api.post('/users', { name: ctx.params.name });
+return { user, created };</code></pre>
+          <p>路径可以填写接口定义路径（如 <code>/users/1</code>），也可以填写发布路径（如 <code>/openapi/users/1</code>）；路径参数直接写在路径中。其余参数通过对象传入，会按目标接口声明的参数位置自动分发到 query、body 或 header。</p>
+          <div class="manual-note manual-note-info">
+            <strong>返回与限制</strong>
+            <p>内部调用直接返回目标接口的业务数据，不再包一层 <code>{ code, message, data }</code>；目标接口必须已启用。目标接口不存在、参数校验失败或执行失败时会抛出错误，可在脚本中用 <code>try</code> / <code>catch</code> 处理；脚本不能调用自身或形成循环调用，调用链最多 8 层（含当前接口）。</p>
+          </div>
+          <h3>调用第三方接口</h3>
+          <p>脚本可以通过 <code>http</code> 或 <code>ctx.http</code> 调用第三方 HTTP 接口，支持 <code>fetch</code>、<code>request</code> 和 <code>get/post/put/patch/delete</code> 快捷方法。</p>
+          <pre class="manual-code"><code>const response = await http.post('https://api.example.com/orders', {
+  query: { source: 'erp' },
+  headers: { 'x-request-source': 'node-magic' },
+  body: { orderId: ctx.params.id }
+});
+
+if (!response.ok) throw new Error(`第三方接口返回 HTTP ${response.status}`);
+return response.data;</code></pre>
+          <p><code>options.query</code> 会追加到 URL 查询参数，数组会展开为同名多值，<code>null</code> / <code>undefined</code> 会被忽略；<code>options.body</code> 为对象时自动序列化为 JSON 并设置 <code>content-type</code>。返回结果包含 <code>status</code>、<code>ok</code>、<code>headers</code>、<code>body</code> 和解析后的 <code>data</code>。</p>
           <h3>补全与速查卡</h3>
           <p>输入 <code>ctx.</code>、<code>db.</code>、<code>ctx.libs.</code> 等前缀会自动出现补全；也可以按 <kbd>Ctrl</kbd> + <kbd>Space</kbd> 手动打开。macOS 还支持 <kbd>Option</kbd> + <kbd>/</kbd>。</p>
           <ul>
@@ -191,7 +213,7 @@ return row;</code></pre>
           </ul>
           <div class="manual-note manual-note-warn">
             <strong>外部 HTTP</strong>
-            <p>接口开启「允许外部 HTTP」只是第一步，目标域名还必须命中服务端的 <code>SCRIPT_HTTP_ALLOWLIST</code> 白名单。</p>
+            <p>接口开启「允许外部 HTTP」只是第一步，目标域名还必须命中服务端的 <code>SCRIPT_HTTP_ALLOWLIST</code> 白名单；修改白名单后需要重启服务。不要在脚本中明文写入第三方令牌，敏感凭据应由服务端插件或受控配置提供。</p>
           </div>
         </section>
 

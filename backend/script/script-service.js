@@ -25,13 +25,24 @@ export class ScriptService {
     this.scriptHttpMaxResponseBytes = scriptHttpMaxResponseBytes;
     this.scriptWorkerMemoryMb = scriptWorkerMemoryMb;
     this.scriptTimeoutMs = scriptTimeoutMs;
+    this.apiInvoker = null;
   }
 
-  async execute({ endpoint, datasource, sources }) {
+  setApiInvoker(invoker) {
+    this.apiInvoker = typeof invoker === 'function' ? invoker : null;
+  }
+
+  async execute({ endpoint, datasource, sources, callChain = [], deadline }) {
     if (endpoint.engine !== 'script') throw new ValidationError('接口不是脚本类型');
     const built = buildContext(endpoint, sources);
-    const timeoutMs = Number(endpoint.timeoutMs || this.scriptTimeoutMs);
-    const deadline = Date.now() + timeoutMs;
+    const configuredTimeoutMs = Number(endpoint.timeoutMs || this.scriptTimeoutMs);
+    let timeoutMs = configuredTimeoutMs;
+    if (deadline !== undefined && deadline !== null) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new AppError('脚本执行已超时', 504, 'SCRIPT_TIMEOUT');
+      timeoutMs = Math.min(timeoutMs, remaining);
+    }
+    const callDeadline = Date.now() + timeoutMs;
     await this.pluginRegistry.ensureLoaded();
     const libs = this.scriptLibraryService.enabledLibraries().map((library) => ({
       name: library.name,
@@ -91,7 +102,14 @@ export class ScriptService {
           return;
         }
         if (message.type === 'error') {
-          finish(new AppError(message.error || '脚本执行失败', 500, 'SCRIPT_EXECUTION_FAILED'), null);
+          finish(
+            new AppError(
+              message.error || '脚本执行失败',
+              normalizeErrorStatus(message.status),
+              normalizeErrorCode(message.errorCode, 'SCRIPT_EXECUTION_FAILED')
+            ),
+            null
+          );
           return;
         }
         if (!message.id) return;
@@ -101,17 +119,23 @@ export class ScriptService {
           datasource,
           params: built.context,
           sources,
-          deadline,
+          callChain,
+          deadline: callDeadline,
           transactions
         })
-          .then((value) => worker.postMessage({ id: message.id, ok: true, value }))
-          .catch((error) =>
+          .then((value) => {
+            if (!settled) worker.postMessage({ id: message.id, ok: true, value });
+          })
+          .catch((error) => {
+            if (settled) return;
             worker.postMessage({
               id: message.id,
               ok: false,
-              error: truncate(error?.message || error, 500)
-            })
-          );
+              error: truncate(error?.message || error, 500),
+              errorCode: error instanceof AppError ? error.code : undefined,
+              status: error instanceof AppError ? error.status : undefined
+            });
+          });
       });
       worker.on('error', (error) => {
         finish(new AppError(`脚本执行失败：${truncate(error?.message || error, 500)}`, 500, 'SCRIPT_EXECUTION_FAILED'), null);
@@ -124,19 +148,33 @@ export class ScriptService {
     });
   }
 
+  async handleInternalApi({ method, path, params, callChain, deadline }) {
+    if (typeof this.apiInvoker !== 'function') {
+      throw new AppError('内部接口调用不可用', 500, 'SCRIPT_API_UNAVAILABLE');
+    }
+    return await this.apiInvoker({ method, path, params, callChain, deadline });
+  }
+
   async handleHttp({ endpoint, url, options, deadline }) {
     if (!endpoint.allowHttp) {
-      throw new AppError('该接口未开启外部 HTTP 访问', 403, 'SCRIPT_HTTP_DISABLED');
+      throw new AppError('该接口未开启外部 HTTP 访问，请先开启「允许外部 HTTP」', 403, 'SCRIPT_HTTP_DISABLED');
     }
-    const target = validateHttpTarget(url, this.scriptHttpAllowlist);
-    const method = String(options?.method || 'GET').toUpperCase();
+    if (options !== undefined && (options === null || typeof options !== 'object' || Array.isArray(options))) {
+      throw new ValidationError('外部 HTTP 选项必须是对象');
+    }
+    const requestOptions = options || {};
+    const target = validateHttpTarget(url, this.scriptHttpAllowlist, requestOptions.query);
+    const method = String(requestOptions.method || 'GET').toUpperCase();
     if (!HTTP_METHODS.has(method)) throw new ValidationError('HTTP 方法不受支持');
-    const headers = normalizeHttpHeaders(options?.headers);
+    const headers = normalizeHttpHeaders(requestOptions.headers);
     const controller = new AbortController();
     const remaining = remainingMs(deadline);
     const abortTimer = setTimeout(() => controller.abort(), remaining);
     try {
-      let body = options?.body;
+      let body = requestOptions.body;
+      if (method === 'GET' && body !== undefined) {
+        throw new ValidationError('GET 请求不能包含 body');
+      }
       if (body !== undefined && typeof body !== 'string') {
         body = JSON.stringify(body);
         if (!headers['content-type']) headers['content-type'] = 'application/json';
@@ -234,6 +272,15 @@ async function handleRpc(message, context) {
       deadline
     });
   }
+  if (message.type === 'api.request') {
+    return await service.handleInternalApi({
+      method: message.method,
+      path: message.path,
+      params: message.params,
+      callChain: context.callChain,
+      deadline
+    });
+  }
   if (message.type === 'plugin.call') {
     const pluginContext = createPluginContext(context);
     return await service.pluginRegistry.call(
@@ -327,7 +374,7 @@ function sanitizeRequest(sources = {}) {
   };
 }
 
-function validateHttpTarget(rawUrl, allowlist) {
+function validateHttpTarget(rawUrl, allowlist, query) {
   let target;
   try {
     target = new URL(String(rawUrl));
@@ -337,8 +384,30 @@ function validateHttpTarget(rawUrl, allowlist) {
   if (!['http:', 'https:'].includes(target.protocol)) {
     throw new ValidationError('外部 HTTP 只支持 http 和 https');
   }
+  if (query !== undefined && query !== null) {
+    if (typeof query !== 'object' || Array.isArray(query)) {
+      throw new ValidationError('外部 HTTP query 必须是对象');
+    }
+    for (const [name, value] of Object.entries(query)) {
+      if (value === undefined || value === null) continue;
+      if (Array.isArray(value)) {
+        target.searchParams.delete(name);
+        for (const item of value) {
+          if (item !== undefined && item !== null) {
+            target.searchParams.append(name, String(item));
+          }
+        }
+      } else {
+        target.searchParams.set(name, String(value));
+      }
+    }
+  }
   if (!isAllowedHost(target.host, allowlist)) {
-    throw new AppError(`外部 HTTP 域名不在白名单：${target.host}`, 403, 'SCRIPT_HTTP_HOST_DENIED');
+    throw new AppError(
+      `外部 HTTP 域名不在白名单：${target.host}，请检查服务端 SCRIPT_HTTP_ALLOWLIST 配置`,
+      403,
+      'SCRIPT_HTTP_HOST_DENIED'
+    );
   }
   return target.href;
 }
@@ -368,4 +437,12 @@ function normalizeHttpHeaders(value) {
     headers[key] = String(item);
   }
   return headers;
+}
+
+function normalizeErrorStatus(status) {
+  return Number.isInteger(status) && status >= 400 && status <= 599 ? status : 500;
+}
+
+function normalizeErrorCode(code, fallback) {
+  return typeof code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : fallback;
 }

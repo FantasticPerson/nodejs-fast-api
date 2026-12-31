@@ -11,7 +11,12 @@ parentPort.on('message', (message) => {
   if (!resolver) return;
   pending.delete(message.id);
   if (message.ok) resolver.resolve(message.value);
-  else resolver.reject(new Error(message.error || '脚本调用失败'));
+  else {
+    const error = new Error(message.error || '脚本调用失败');
+    if (message.errorCode) error.code = message.errorCode;
+    if (Number.isInteger(message.status)) error.status = message.status;
+    resolver.reject(error);
+  }
 });
 
 function rpc(type, payload = {}) {
@@ -67,6 +72,45 @@ const db = {
 const http = {
   fetch(url, options = {}) {
     return rpc('http.fetch', { url, options });
+  },
+  request(method, url, options = {}) {
+    return http.fetch(url, { ...options, method });
+  },
+  get(url, options = {}) {
+    return http.request('GET', url, options);
+  },
+  post(url, options = {}) {
+    return http.request('POST', url, options);
+  },
+  put(url, options = {}) {
+    return http.request('PUT', url, options);
+  },
+  patch(url, options = {}) {
+    return http.request('PATCH', url, options);
+  },
+  delete(url, options = {}) {
+    return http.request('DELETE', url, options);
+  }
+};
+
+const api = {
+  request(method, path, params = {}) {
+    return rpc('api.request', { method, path, params });
+  },
+  get(path, params = {}) {
+    return api.request('GET', path, params);
+  },
+  post(path, params = {}) {
+    return api.request('POST', path, params);
+  },
+  put(path, params = {}) {
+    return api.request('PUT', path, params);
+  },
+  patch(path, params = {}) {
+    return api.request('PATCH', path, params);
+  },
+  delete(path, params = {}) {
+    return api.request('DELETE', path, params);
   }
 };
 
@@ -96,6 +140,7 @@ const ctx = {
   endpoint: workerData.endpoint || {},
   db,
   http,
+  api,
   plugins,
   libs,
   logger,
@@ -106,6 +151,7 @@ const sandbox = vm.createContext({
   params,
   db,
   http,
+  api,
   plugins,
   libs,
   logger,
@@ -142,6 +188,8 @@ run().catch((error) => {
   parentPort.postMessage({
     type: 'error',
     error: String(error?.message || error).slice(0, 500),
+    errorCode: typeof error?.code === 'string' ? error.code : undefined,
+    status: Number.isInteger(error?.status) ? error.status : undefined,
     logs
   });
 });

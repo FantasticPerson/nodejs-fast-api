@@ -23,19 +23,27 @@ export async function listTables(driverManager, datasource) {
   const result = await driverManager.execute(
     datasource,
     hasExplicitSchema
-      ? `SELECT table_name AS name, 'TABLE' AS type, COALESCE(comments, '') AS comment
-         FROM all_tables
-         WHERE owner = :p0
+      ? `SELECT t.table_name AS name, 'TABLE' AS type, COALESCE(c.comments, '') AS table_comment
+         FROM all_tables t
+         LEFT JOIN all_tab_comments c
+           ON c.owner = t.owner AND c.table_name = t.table_name AND c.table_type = 'TABLE'
+         WHERE t.owner = :p0
          UNION ALL
-         SELECT view_name AS name, 'VIEW' AS type, '' AS comment
-         FROM all_views
-         WHERE owner = :p0
+         SELECT v.view_name AS name, 'VIEW' AS type, COALESCE(c.comments, '') AS table_comment
+         FROM all_views v
+         LEFT JOIN all_tab_comments c
+           ON c.owner = v.owner AND c.table_name = v.view_name AND c.table_type = 'VIEW'
+         WHERE v.owner = :p0
          ORDER BY 1`
-      : `SELECT table_name AS name, 'TABLE' AS type, COALESCE(comments, '') AS comment
-         FROM user_tables
+      : `SELECT t.table_name AS name, 'TABLE' AS type, COALESCE(c.comments, '') AS table_comment
+         FROM user_tables t
+         LEFT JOIN user_tab_comments c
+           ON c.table_name = t.table_name AND c.table_type = 'TABLE'
          UNION ALL
-         SELECT view_name AS name, 'VIEW' AS type, '' AS comment
-         FROM user_views
+         SELECT v.view_name AS name, 'VIEW' AS type, COALESCE(c.comments, '') AS table_comment
+         FROM user_views v
+         LEFT JOIN user_tab_comments c
+           ON c.table_name = v.view_name AND c.table_type = 'VIEW'
          ORDER BY 1`,
     hasExplicitSchema ? [schema] : []
   );
@@ -43,7 +51,7 @@ export async function listTables(driverManager, datasource) {
     .map((row) => ({
       name: readRow(row, 'name'),
       type: readRow(row, 'type'),
-      comment: readRow(row, 'comment') || ''
+      comment: readRow(row, 'table_comment') || ''
     }))
     .filter((table) => Boolean(table.name));
 }

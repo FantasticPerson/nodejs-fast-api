@@ -27,6 +27,12 @@ const fullUrl = computed(() => runtimeUrl(editor.value?.path || '/', state.confi
 const curl = computed(() => (editor.value ? buildCurl(editor.value, state.config.openapiPath) : ''));
 const libraries = computed(() => state.scripts.filter((library) => library.enabled !== false));
 const groupOptions = computed(() => groupsForEditor());
+const httpAllowlistHint = computed(() => {
+  const allowlist = state.config.scriptHttpAllowlist || [];
+  return allowlist.length
+    ? `当前白名单：${allowlist.join('、')}`
+    : '服务端未配置 SCRIPT_HTTP_ALLOWLIST，外部请求会被拒绝';
+});
 
 function clearPreviewResult() {
   editor.value.renderResponse = null;
@@ -168,6 +174,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <div class="snippet-bar">
               <el-button size="small" text @click="insertScript('const row = await db.queryOne(\'SELECT ...\', { id: ctx.params.id });\n')">db.queryOne</el-button>
               <el-button size="small" text @click="insertScript('await db.transaction(async (tx) => {\n  await tx.execute(\'UPDATE ...\', { id: ctx.params.id });\n});\n')">事务</el-button>
+              <el-button size="small" text @click="insertScript('const data = await api.get(\'/users/1\');\n')">api.get</el-button>
+              <el-button size="small" text @click="insertScript('const response = await http.post(\'https://api.example.com/path\', { body: {  } });\n')">http.post</el-button>
               <el-button size="small" text @click="insertScript('const response = await http.fetch(\'https://api.example.com/path\');\n')">http.fetch</el-button>
             </div>
           </div>
@@ -183,6 +191,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <span><b>ctx.params</b> 请求参数</span>
             <span><b>db.query / queryOne / execute</b> 数据库调用</span>
             <span><b>db.transaction</b> 多语句事务</span>
+            <span><b>api.get</b> 调用平台内接口</span>
+            <span><b>http.post</b> 调用第三方接口</span>
             <span><b>ctx.libs</b> 共享脚本方法</span>
           </div>
 
@@ -358,7 +368,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           <div class="toggle-list">
             <template v-if="isScript">
               <div class="toggle-row">
-                <div><strong>允许外部 HTTP</strong><small>仍需命中服务端 SCRIPT_HTTP_ALLOWLIST 白名单</small></div>
+                <div><strong>允许外部 HTTP</strong><small>{{ httpAllowlistHint }}</small></div>
                 <el-switch v-model="editor.allowHttp" />
               </div>
             </template>

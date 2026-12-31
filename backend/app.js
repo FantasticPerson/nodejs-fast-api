@@ -84,6 +84,7 @@ export function createApplication({
     endpointService,
     logs
   });
+  scriptService.setApiInvoker((request) => runtime.invokeInternal(request));
   const router = createRouter();
 
   async function handler(req, res) {
@@ -338,7 +339,12 @@ export function createApplication({
       const body = await parsePayload(req, { limit: config.maxBodyBytes });
       const { endpoint, datasource, sources } = await prepareConsole({ body });
       if (endpoint.engine === 'script') {
-        const result = await scriptService.execute({ endpoint, datasource, sources });
+        const result = await scriptService.execute({
+          endpoint,
+          datasource,
+          sources,
+          callChain: [endpoint.id]
+        });
         sendJson(res, 200, {
           ok: true,
           data: { result: result.value, logs: result.logs }

@@ -9,8 +9,8 @@ test('Oracle listTables reads the current schema when no schema is configured', 
       calls.push({ datasource, sql, values });
       return {
         rows: [
-          { NAME: 'USERS', TYPE: 'TABLE', COMMENT: '用户表' },
-          { NAME: 'ACTIVE_USERS', TYPE: 'VIEW', COMMENT: null }
+          { NAME: 'USERS', TYPE: 'TABLE', TABLE_COMMENT: '用户表' },
+          { NAME: 'ACTIVE_USERS', TYPE: 'VIEW', TABLE_COMMENT: null }
         ]
       };
     }
@@ -27,7 +27,11 @@ test('Oracle listTables reads the current schema when no schema is configured', 
   ]);
   assert.equal(calls.length, 1);
   assert.match(calls[0].sql, /FROM user_tables/);
+  assert.match(calls[0].sql, /LEFT JOIN user_tab_comments/);
   assert.match(calls[0].sql, /FROM user_views/);
+  assert.match(calls[0].sql, /AS table_comment/);
+  assert.doesNotMatch(calls[0].sql, /AS comment\b/i);
+  assert.doesNotMatch(calls[0].sql, /COALESCE\(comments/i);
   assert.doesNotMatch(calls[0].sql, /all_objects/);
   assert.deepEqual(calls[0].values, []);
 });
@@ -37,7 +41,7 @@ test('Oracle listTables uses an explicit schema owner', async () => {
   const driverManager = {
     async execute(datasource, sql, values) {
       calls.push({ datasource, sql, values });
-      return { rows: [{ NAME: 'ORDERS', TYPE: 'TABLE', COMMENT: '订单表' }] };
+      return { rows: [{ NAME: 'ORDERS', TYPE: 'TABLE', TABLE_COMMENT: '订单表' }] };
     }
   };
 
@@ -48,7 +52,11 @@ test('Oracle listTables uses an explicit schema owner', async () => {
 
   assert.deepEqual(tables, [{ name: 'ORDERS', type: 'TABLE', comment: '订单表' }]);
   assert.match(calls[0].sql, /FROM all_tables/);
+  assert.match(calls[0].sql, /LEFT JOIN all_tab_comments/);
   assert.match(calls[0].sql, /FROM all_views/);
+  assert.match(calls[0].sql, /AS table_comment/);
+  assert.doesNotMatch(calls[0].sql, /AS comment\b/i);
+  assert.doesNotMatch(calls[0].sql, /COALESCE\(comments/i);
   assert.deepEqual(calls[0].values, ['REPORT']);
 });
 

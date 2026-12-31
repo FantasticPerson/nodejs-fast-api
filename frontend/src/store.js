@@ -18,6 +18,7 @@ export const state = reactive({
     queryTimeoutMs: 30000,
     scriptTimeoutMs: 30000,
     scriptHttpAllowlist: [],
+    ai: { configured: false, model: '' },
     plugins: [],
     pluginErrors: [],
     version: '1.0.0'

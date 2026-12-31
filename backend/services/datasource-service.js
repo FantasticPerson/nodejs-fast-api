@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictError, NotFoundError, ValidationError } from '../errors.js';
-import { listTables, getTableInfo } from '../metadata.js';
+import { getDatabaseVersion, listTables, getTableInfo } from '../metadata.js';
 import { parseBoolean, parsePositiveInteger } from '../utils.js';
 
 const TYPES = new Set(['mysql', 'oracle']);
@@ -10,6 +10,7 @@ export class DatasourceService {
     this.store = store;
     this.secretBox = secretBox;
     this.driverManager = driverManager;
+    this.versionCache = new Map();
   }
 
   list() {
@@ -56,6 +57,7 @@ export class DatasourceService {
     }
     delete update.password;
     const saved = await this.store.updateDatasource(id, update);
+    this.versionCache.delete(id);
     await this.driverManager.closePool(id);
     return sanitizeDatasource(saved);
   }
@@ -70,6 +72,7 @@ export class DatasourceService {
       );
     }
     await this.store.deleteDatasource(id);
+    this.versionCache.delete(id);
     await this.driverManager.closePool(id);
   }
 
@@ -103,6 +106,15 @@ export class DatasourceService {
   async getTableInfo(id, tableName) {
     const datasource = await this.resolveById(id);
     return getTableInfo(this.driverManager, datasource, tableName);
+  }
+
+  async getVersion(id) {
+    const datasource = await this.resolveById(id);
+    const cached = this.versionCache.get(id);
+    if (cached?.signature === datasource.updatedAt) return cached.version;
+    const version = await getDatabaseVersion(this.driverManager, datasource);
+    this.versionCache.set(id, { signature: datasource.updatedAt, version });
+    return version;
   }
 
   async resolveRecord(datasource) {

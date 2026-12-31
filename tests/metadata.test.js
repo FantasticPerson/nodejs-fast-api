@@ -1,6 +1,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getTableInfo, listTables } from '../backend/metadata.js';
+import { getDatabaseVersion, getTableInfo, listTables } from '../backend/metadata.js';
+
+test('database version lookup supports MySQL and Oracle', async () => {
+  const calls = [];
+  const driverManager = {
+    async execute(datasource, sql, values, options) {
+      calls.push({ datasource, sql, values, options });
+      return {
+        rows: [{
+          VERSION: datasource.type === 'mysql' ? '8.0.36' : '19.3.0.0.0'
+        }]
+      };
+    }
+  };
+
+  const mysql = await getDatabaseVersion(driverManager, { type: 'mysql' });
+  const oracle = await getDatabaseVersion(driverManager, { type: 'oracle' });
+
+  assert.equal(mysql, '8.0.36');
+  assert.equal(oracle, '19.3.0.0.0');
+  assert.match(calls[0].sql, /SELECT VERSION\(\) AS version/);
+  assert.match(calls[1].sql, /FROM product_component_version/);
+  assert.deepEqual(calls[0].values, []);
+  assert.equal(calls[0].options.timeoutMs, 10000);
+});
 
 test('Oracle listTables reads the current schema when no schema is configured', async () => {
   const calls = [];

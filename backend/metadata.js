@@ -1,6 +1,27 @@
 import { NotFoundError, ValidationError } from './errors.js';
 import { validateTableName } from './sql/identifiers.js';
 
+const VERSION_QUERY_TIMEOUT_MS = 10000;
+
+export async function getDatabaseVersion(driverManager, datasource) {
+  const result = datasource.type === 'mysql'
+    ? await driverManager.execute(
+        datasource,
+        'SELECT VERSION() AS version',
+        [],
+        { timeoutMs: VERSION_QUERY_TIMEOUT_MS }
+      )
+    : await driverManager.execute(
+        datasource,
+        `SELECT version AS version
+         FROM product_component_version
+         WHERE product LIKE 'Oracle Database%' AND ROWNUM = 1`,
+        [],
+        { timeoutMs: VERSION_QUERY_TIMEOUT_MS }
+      );
+  return String(readRow(result.rows[0], 'version') || '').trim();
+}
+
 export async function listTables(driverManager, datasource) {
   if (datasource.type === 'mysql') {
     const result = await driverManager.execute(
@@ -183,14 +204,8 @@ export async function getTableInfo(driverManager, datasource, inputTableName) {
 }
 
 async function getOracleDatabaseVersion(driverManager, datasource) {
-  const result = await driverManager.execute(
-    datasource,
-    `SELECT version AS version
-     FROM product_component_version
-     WHERE product LIKE 'Oracle Database%' AND ROWNUM = 1`,
-    []
-  );
-  return Number.parseInt(String(readRow(result.rows[0], 'version') || ''), 10) || 0;
+  const version = await getDatabaseVersion(driverManager, datasource);
+  return Number.parseInt(version, 10) || 0;
 }
 
 async function getOracleCurrentSchema(driverManager, datasource) {

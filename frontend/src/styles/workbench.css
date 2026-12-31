@@ -887,6 +887,137 @@ body {
   font-size: 11.5px;
 }
 
+.ai-trigger {
+  color: var(--el-color-primary) !important;
+}
+
+.ai-panel {
+  padding: 13px 14px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.ai-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.ai-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-panel-title strong {
+  font-size: 12.5px;
+}
+
+.ai-model {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ai-panel-grid {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.ai-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ai-field > span {
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.ai-field .el-select {
+  width: 100%;
+}
+
+.ai-table-error {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.ai-panel-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.ai-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.ai-feedback {
+  margin-top: 10px;
+}
+
+.ai-result {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.ai-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.ai-result-head strong {
+  font-size: 12px;
+}
+
+.ai-result-head span {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.ai-code textarea {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-result-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+}
+
+.ai-result-actions span {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .code-shell {
   min-height: 300px;
 }
@@ -1366,6 +1497,16 @@ body {
 
   .form-grid-3 {
     grid-template-columns: 1fr;
+  }
+
+  .ai-panel-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .ai-panel-actions,
+  .ai-result-actions {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .field-span-3 {

@@ -14,6 +14,7 @@
 - JavaScript 业务脚本：在 Worker 中执行多查询、事务、共享脚本、平台内接口直接调用、第三方 HTTP 调用和服务端插件。
 - 共享脚本库：公共业务函数可在多个脚本接口中以 `ctx.libs.名称.函数()` 复用。
 - 脚本编辑器补全：参数、上下文 API、共享脚本和插件方法按输入位置自动提示。
+- AI 辅助编写：在 SQL / JavaScript 编辑器中通过自然语言生成代码，可选参考数据表，生成后人工确认替换。
 - 内置操作手册：管理台侧边栏可直接打开 `/manual`，覆盖数据源、接口、脚本、分组、调试、文档和排错流程。
 - 版本历史：接口与共享脚本每次保存生成快照，可在管理台查看并回滚。
 - SELECT 分页：自动生成总数与分页查询。
@@ -100,6 +101,10 @@ Vite 开发服务器默认运行在 `http://127.0.0.1:5173`，并把 `/magic/api
 | `SCRIPT_HTTP_ALLOWLIST` | 空 | 脚本 `http.fetch` / `http.request` 允许访问的域名列表，支持 `api.example.com` 和 `*.example.com`；为空时全部拒绝。 |
 | `SCRIPT_HTTP_MAX_RESPONSE_BYTES` | `1048576` | 脚本外部 HTTP 响应体大小上限。 |
 | `SCRIPT_WORKER_MEMORY_MB` | `128` | 单个脚本 Worker 的内存上限。 |
+| `AI_BASE_URL` | `https://api.openai.com/v1` | OpenAI 兼容 Chat Completions 服务地址；可指向 DeepSeek、通义千问兼容模式或内网 vLLM / Ollama。 |
+| `AI_API_KEY` | 空 | AI 服务密钥；为空时关闭 AI 辅助功能，不会返回给浏览器或写入日志。 |
+| `AI_MODEL` | 空 | AI 模型名称；为空时关闭 AI 辅助功能。 |
+| `AI_TIMEOUT_MS` | `60000` | AI 请求超时，单位毫秒，可配置范围 `1000` 到 `300000`。 |
 | `PLUGINS_DIR` | `plugins` | 服务端插件目录，启动时加载其中的 `.js` / `.mjs` 文件。 |
 | `CORS_ORIGIN` | `*` | 生成接口的 CORS 允许来源，可填逗号分隔列表；管理 API 不走该配置。 |
 | `ORACLE_THICK_MODE` | `false` | 设为 `true` 启用 `node-oracledb` Thick 模式，使用系统动态库路径中的 Oracle Client。 |
@@ -363,6 +368,24 @@ return response.data;
 
 共享脚本方法由前端静态解析顶层 `return { ... }` 的对象成员。动态生成的对象、展开运算符或复杂计算属性无法可靠识别；此时仍会展示完整共享脚本代码，不会伪造方法提示。
 
+### AI 辅助编写
+
+配置 OpenAI 兼容服务后，接口编辑页的 SQL 和 JavaScript 卡片会显示「AI 写 SQL」/「AI 写脚本」入口：
+
+```dotenv
+AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=你的密钥
+AI_MODEL=gpt-4.1-mini
+AI_TIMEOUT_MS=60000
+```
+
+- AI 请求由服务端 `/magic/api/ai/generate` 代理，浏览器不会接触 `AI_API_KEY`。
+- 参考数据表支持多选（最多 8 张），可用于生成关联查询；服务端会附带每张表的表名、Schema、字段类型和主键，不发送数据库密码，并提示 AI 使用明确的 JOIN 与表别名。
+- 生成上下文包含数据源类型、实际数据库版本、接口配置、当前代码、参数声明和插件 action；脚本模式还会包含已启用共享脚本的名称、描述、方法名、签名与注释说明，不发送共享脚本源码。MySQL 读取 `VERSION()`，Oracle 读取 `product_component_version`，读取失败时降级为未知版本。不会自动保存或执行生成结果。
+- SQL 结果会校验模板语法、拒绝 `${}` 原样拼接，并在只读数据源上拒绝写语句；脚本结果会做 JavaScript 语法校验。
+- 生成结果先在面板内展示，可手动修改，再点击「替换编辑器代码」；之后仍需预览 SQL 或运行脚本验证。
+- 内网或离线环境可将 `AI_BASE_URL` 指向内部兼容服务；未配置密钥或模型时 AI 入口仍可见，但会提示 `AI_NOT_CONFIGURED`。
+
 ### 共享脚本
 
 「共享脚本」必须 `return` 一个对象。启用后会自动注入所有脚本接口：
@@ -474,14 +497,16 @@ backend/
   openapi.js             OpenAPI 文档生成
   plugins.js             服务端插件加载、注册和调用
   script/                脚本服务调度、Worker 沙箱和数据库 RPC
-  services/              数据源、接口定义、共享脚本、查询、CRUD 业务逻辑
+  services/              数据源、接口定义、共享脚本、查询、CRUD、AI 业务逻辑
   sql/                   模板解析、表达式求值、标识符处理、脚本 SQL 绑定
+shared/
+  script-methods.js      前后端共用的共享脚本静态方法解析纯函数
 frontend/
   index.html             Vite 入口
   vite.config.js         开发代理与构建配置，产物输出到 public/
   src/                   Vue 3 应用、路由、视图、组件和状态管理
     views/               管理台、接口、数据源、日志、文档和操作手册视图
-    components/          代码编辑器与 Element Plus 弹窗封装
+    components/          代码编辑器、AI 辅助面板与 Element Plus 弹窗封装
     styles/              管理台和操作手册样式
 public/                  前端构建产物，由 npm run build 生成，不提交
 plugins/                 可信服务端插件目录，默认从 PLUGINS_DIR 加载
@@ -497,7 +522,7 @@ npm test
 npm run check
 ```
 
-当前自动化测试覆盖模板渲染、表达式求值、CRUD 生成、路径匹配、参数转换、密码加解密、SQLite 重启持久化与统计批量刷新、旧 JSON 迁移及失败回滚、schema v2 → v3 迁移、脚本 Worker 参数与共享脚本注入、脚本超时、事务提交与回滚、第三方 HTTP 开关、白名单、query 与快捷方法、插件加载、脚本编辑器补全与方法提取、接口与共享脚本版本快照和恢复、Oracle 11g 分页与元数据兼容（含表/视图注释字典联查）、Oracle Thick 模式初始化、Oracle DML 自动提交、数据源只读持久化与 403 拦截、查询超时与连接中断路径，以及应用处理器级的管理鉴权、静态页面、SQL 预览、脚本试运行、超时响应和 OpenAPI 文档生成。
+当前自动化测试覆盖模板渲染、表达式求值、CRUD 生成、路径匹配、参数转换、密码加解密、SQLite 重启持久化与统计批量刷新、旧 JSON 迁移及失败回滚、schema v2 → v3 迁移、脚本 Worker 参数与共享脚本注入、脚本超时、事务提交与回滚、第三方 HTTP 开关、白名单、query 与快捷方法、插件加载、脚本编辑器补全与方法提取、AI 上下文拼装、数据库版本读取与版本提示策略、密钥隔离、SQL/脚本结果校验、超时与上游错误、接口与共享脚本版本快照和恢复、Oracle 11g 分页与元数据兼容（含表/视图注释字典联查）、Oracle Thick 模式初始化、Oracle DML 自动提交、数据源只读持久化与 403 拦截、查询超时与连接中断路径，以及应用处理器级的管理鉴权、静态页面、SQL 预览、脚本试运行、超时响应和 OpenAPI 文档生成。
 
 自动化测试、Vite 构建、HTTP 冒烟和 Playwright 浏览器冒烟已通过；真实 MySQL / Oracle 连接和数据库方言执行结果仍需在具备数据库的环境验证。
 

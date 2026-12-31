@@ -13,7 +13,7 @@ import { queryTimeoutError } from '../backend/timeout.js';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-async function createHarness(adminToken = '') {
+async function createHarness(adminToken = '', configOverrides = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'node-magic-app-'));
   const store = await new SqliteStore(path.join(dir, 'state.sqlite')).init();
   const secretBox = await SecretBox.create({ keyFile: path.join(dir, 'secret.bin') });
@@ -27,7 +27,8 @@ async function createHarness(adminToken = '') {
     corsOrigin: '*',
     queryTimeoutMs: 30000,
     maxBodyBytes: 2 * 1024 * 1024,
-    version: '1.0.0'
+    version: '1.0.0',
+    ...configOverrides
   };
   const app = createApplication({ config, store, secretBox, driverManager: new DriverManager() });
   return { dir, store, secretBox, config, app };
@@ -103,6 +104,68 @@ test('ADMIN_TOKEN protects the management API', async () => {
   assert.equal(payload.data.config.adminTokenRequired, true);
   await harness.store.close();
   await fs.rm(harness.dir, { recursive: true, force: true });
+});
+
+test('AI generate endpoint uses configured provider and never exposes the API key', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({
+      choices: [{ message: { content: '```javascript\nreturn { ok: true };\n```' } }]
+    }),
+    { status: 200, headers: { 'content-type': 'application/json' } }
+  );
+  const harness = await createHarness('', {
+    aiBaseUrl: 'https://ai.example.com/v1',
+    aiApiKey: 'super-secret-ai-key',
+    aiModel: 'coder-model',
+    aiTimeoutMs: 2000
+  });
+  try {
+    const now = new Date().toISOString();
+    await harness.store.insertDatasource({
+      id: 'ds_ai_app',
+      name: 'ai-db',
+      type: 'mysql',
+      host: '127.0.0.1',
+      port: 3306,
+      username: 'user',
+      passwordEnc: harness.secretBox.encrypt('db-secret'),
+      database: 'demo',
+      serviceName: '',
+      connectString: '',
+      schema: '',
+      createdAt: now,
+      updatedAt: now
+    });
+    harness.app.services.datasourceService.getVersion = async () => '8.0.36';
+    const bootstrap = await invoke(harness.app.handler, { url: '/magic/api/bootstrap' });
+    assert.equal(bootstrap.statusCode, 200);
+    assert.equal(bootstrap.body.includes('super-secret-ai-key'), false);
+    const bootstrapData = JSON.parse(bootstrap.body).data;
+    assert.deepEqual(bootstrapData.config.ai, { configured: true, model: 'coder-model' });
+
+    const res = await invoke(harness.app.handler, {
+      method: 'POST',
+      url: '/magic/api/ai/generate',
+      body: JSON.stringify({
+        mode: 'script',
+        instruction: '返回 ok',
+        datasourceId: 'ds_ai_app',
+        currentCode: '',
+        endpoint: { name: 'AI 测试', method: 'GET', path: '/ai' }
+      })
+    });
+    assert.equal(res.statusCode, 200);
+    const payload = JSON.parse(res.body);
+    assert.equal(payload.ok, true);
+    assert.equal(payload.data.code, 'return { ok: true };');
+    assert.equal(payload.data.model, 'coder-model');
+    assert.equal(payload.data.datasourceVersion, '8.0.36');
+  } finally {
+    globalThis.fetch = originalFetch;
+    await harness.store.close();
+    await fs.rm(harness.dir, { recursive: true, force: true });
+  }
 });
 
 test('console render validates templates without touching a real database', async () => {

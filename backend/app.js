@@ -23,6 +23,7 @@ import { EndpointService } from './services/endpoint-service.js';
 import { QueryService } from './services/query-service.js';
 import { CrudService } from './services/crud-service.js';
 import { ScriptLibraryService } from './services/script-library-service.js';
+import { AiService } from './services/ai-service.js';
 import { hashText } from './utils.js';
 import { AppError, ValidationError } from './errors.js';
 
@@ -66,6 +67,12 @@ export function createApplication({
   const crudService = new CrudService({ datasourceService, endpointService });
   const scriptLibraryService = new ScriptLibraryService({ store });
   const pluginRegistry = new PluginRegistry({ pluginsDir: config.pluginsDir });
+  const aiService = new AiService({
+    config,
+    datasourceService,
+    scriptLibraryService,
+    pluginRegistry
+  });
   const scriptService = new ScriptService({
     driverManager,
     scriptLibraryService,
@@ -192,6 +199,7 @@ export function createApplication({
             queryTimeoutMs: config.queryTimeoutMs,
             scriptTimeoutMs: config.scriptTimeoutMs,
             scriptHttpAllowlist: config.scriptHttpAllowlist,
+            ai: aiService.status(),
             drivers,
             plugins: plugins.plugins,
             pluginErrors: plugins.errors,
@@ -335,6 +343,12 @@ export function createApplication({
       sendJson(res, 200, { ok: true, data: rendered });
     });
 
+    instance.post('/magic/api/ai/generate', async ({ req, res }) => {
+      const body = await parsePayload(req, { limit: config.maxBodyBytes });
+      const result = await aiService.generate(body);
+      sendJson(res, 200, { ok: true, data: result });
+    });
+
     instance.post('/magic/api/console/run', async ({ req, res }) => {
       const body = await parsePayload(req, { limit: config.maxBodyBytes });
       const { endpoint, datasource, sources } = await prepareConsole({ body });
@@ -432,6 +446,7 @@ export function createApplication({
       scriptLibraryService,
       pluginRegistry,
       crudService,
+      aiService,
       driverManager,
       logs
     }

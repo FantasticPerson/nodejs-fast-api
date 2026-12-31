@@ -67,6 +67,13 @@ export function loadConfig(overrides = {}) {
       min: 8,
       max: 1024
     }),
+    aiBaseUrl: normalizeAiBaseUrl(process.env.AI_BASE_URL),
+    aiApiKey: (process.env.AI_API_KEY || '').trim(),
+    aiModel: (process.env.AI_MODEL || '').trim(),
+    aiTimeoutMs: parsePositiveInteger(process.env.AI_TIMEOUT_MS, 60000, {
+      min: 1000,
+      max: 300000
+    }),
     pluginsDir: path.resolve(rootDir, process.env.PLUGINS_DIR || 'plugins'),
     openapiPath,
     managementPath: '/magic/api',
@@ -90,4 +97,9 @@ function parseList(value) {
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function normalizeAiBaseUrl(value) {
+  const normalized = String(value || '').trim().replace(/\/+$/, '');
+  return normalized || 'https://api.openai.com/v1';
 }

@@ -27,6 +27,7 @@ import '../styles/manual.css';
           <a href="#groups">接口与分组</a>
           <a href="#sql-api">SQL 接口</a>
           <a href="#script-api">JavaScript 脚本接口</a>
+          <a href="#ai-assist">AI 辅助编写</a>
           <a href="#shared-scripts">共享脚本</a>
           <a href="#testing">调试与调用日志</a>
           <a href="#documentation">接口文档与调用</a>
@@ -57,7 +58,7 @@ import '../styles/manual.css';
             <li><strong>安装构建并启动。</strong>在项目目录执行 <code>npm install</code> 和 <code>npm run build</code>，然后执行 <code>npm start</code>。</li>
             <li><strong>打开管理台。</strong>浏览器访问 <code>http://127.0.0.1:3000/magic</code>。</li>
             <li><strong>添加数据源。</strong>进入「数据源」，新增 MySQL 或 Oracle 连接并测试连接。</li>
-            <li><strong>创建第一个接口。</strong>进入「接口」页后，可以浏览表结构后一键生成 CRUD，也可以点击右上角「新建接口」手写 SQL 或 JavaScript 脚本。</li>
+            <li><strong>创建第一个接口。</strong>进入「接口」页后，可以浏览表结构后一键生成 CRUD，也可以点击右上角「新建接口」手写 SQL 或 JavaScript 脚本；编辑页的 AI 按钮可以根据自然语言生成代码。</li>
           </ol>
           <div class="manual-note manual-note-info">
             <strong>服务检查</strong>
@@ -217,8 +218,40 @@ return response.data;</code></pre>
           </div>
         </section>
 
-        <section id="shared-scripts" class="manual-section">
+        <section id="ai-assist" class="manual-section">
           <span class="manual-section-no">08</span>
+          <h2>AI 辅助编写</h2>
+          <p>接口编辑页的 SQL 模板和 JavaScript 业务脚本卡片右上角都有 AI 入口，用于根据自然语言需求生成代码。</p>
+          <h3>服务端配置</h3>
+          <p>AI 调用由服务端代理，接口兼容 OpenAI Chat Completions。在 <code>.env</code> 中配置并重启服务：</p>
+          <pre class="manual-code"><code>AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=你的密钥
+AI_MODEL=gpt-4.1-mini
+AI_TIMEOUT_MS=60000</code></pre>
+          <p>内网部署可以把 <code>AI_BASE_URL</code> 指向兼容服务；本地 Ollama / vLLM 可以填写任意占位密钥。密钥不会返回给浏览器，也不会写入日志。</p>
+          <h3>生成 SQL 或脚本</h3>
+          <ol class="manual-steps">
+            <li>选择数据源，并填写接口名称、方法、路径、描述和参数声明。</li>
+            <li>在 SQL / JavaScript 卡片右上角点击「AI 写 SQL」或「AI 写脚本」。</li>
+            <li>可选选择一张或多张「参考数据表」，例如同时选择订单表和用户表用于关联查询；最多 8 张。</li>
+            <li>输入需求，点击「生成」；也可以按 <kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Enter</kbd>。</li>
+            <li>检查生成结果，可先在结果框内修改，再点击「替换编辑器代码」。</li>
+            <li>照常预览 SQL 或运行脚本验证，确认无误后保存接口。</li>
+          </ol>
+          <div class="manual-note manual-note-warn">
+            <strong>数据与校验</strong>
+            <p>生成时会把数据库类型、实际数据库版本、接口配置、当前代码、参数声明和可选的多张表结构发送给所配置的 AI 服务，不会发送数据库密码、主机地址或用户名。脚本模式还会发送已启用共享脚本的名称、描述、方法名、签名和注释说明，不发送共享脚本源码；动态对象无法静态识别方法时会明确提示不要臆造方法。MySQL 通过 <code>SELECT VERSION()</code> 读取版本，Oracle 通过 <code>product_component_version</code> 读取版本；版本读取失败时会降级为“未获取”，Oracle 按 11g 兼容处理，不影响继续生成。选择多张表时会提示 AI 使用明确的 JOIN 和表别名。AI 生成的 SQL 会拒绝 <code>${}</code> 原样拼接和模板语法错误，只读数据源会拒绝写语句；AI 生成的脚本会先做 JavaScript 语法校验。生成结果不会自动保存或执行，必须人工检查并运行验证。</p>
+          </div>
+          <h3>常见错误</h3>
+          <ul>
+            <li><code>AI_NOT_CONFIGURED</code>：未配置 <code>AI_API_KEY</code> / <code>AI_MODEL</code>，或 <code>AI_BASE_URL</code> 无效。</li>
+            <li><code>AI_TIMEOUT</code>：超过 <code>AI_TIMEOUT_MS</code>，请检查网络或调大超时。</li>
+            <li><code>AI_CODE_INVALID</code> / <code>AI_SQL_READ_ONLY</code>：生成代码未通过模板、语法或只读校验，可修改需求后重试。</li>
+          </ul>
+        </section>
+
+        <section id="shared-scripts" class="manual-section">
+          <span class="manual-section-no">09</span>
           <h2>共享脚本</h2>
           <p>「共享脚本」页用于维护可复用的公共函数。只有启用的共享脚本会出现在脚本接口的 <code>ctx.libs</code> 补全和速查卡中。</p>
           <pre class="manual-code"><code>return {
@@ -235,7 +268,7 @@ return response.data;</code></pre>
         </section>
 
         <section id="testing" class="manual-section">
-          <span class="manual-section-no">09</span>
+          <span class="manual-section-no">10</span>
           <h2>调试与调用日志</h2>
           <ol class="manual-steps">
             <li>在编辑页下方的「在线调试」中填写测试参数 JSON；SQL 接口开启自动分页后，工具栏会额外显示页码与每页条数输入。</li>
@@ -250,7 +283,7 @@ return response.data;</code></pre>
         </section>
 
         <section id="documentation" class="manual-section">
-          <span class="manual-section-no">10</span>
+          <span class="manual-section-no">11</span>
           <h2>接口文档与调用</h2>
           <p>已启用的接口会自动出现在「接口文档」页，支持按名称、路径、方法或描述搜索，也可以直接读取 OpenAPI JSON：</p>
           <pre class="manual-code"><code>http://127.0.0.1:3000/magic/api/openapi.json</code></pre>
@@ -268,7 +301,7 @@ return response.data;</code></pre>
         </section>
 
         <section id="versions" class="manual-section">
-          <span class="manual-section-no">11</span>
+          <span class="manual-section-no">12</span>
           <h2>版本历史</h2>
           <p>接口和共享脚本每次保存都会生成一个版本快照。编辑已有接口时，点击「历史版本」可以查看旧版本并恢复。</p>
           <ul>
@@ -279,7 +312,7 @@ return response.data;</code></pre>
         </section>
 
         <section id="troubleshooting" class="manual-section">
-          <span class="manual-section-no">12</span>
+          <span class="manual-section-no">13</span>
           <h2>常见问题</h2>
           <div class="manual-faq">
             <details>
@@ -314,7 +347,7 @@ return response.data;</code></pre>
         </section>
 
         <section id="maintenance" class="manual-section manual-section-final">
-          <span class="manual-section-no">13</span>
+          <span class="manual-section-no">14</span>
           <h2>维护约定</h2>
           <p>本页是用户操作说明的真源，源码位于 <code>frontend/src/views/ManualView.vue</code>。项目新增或修改任何功能时，必须同步更新该页面，并在 <code>ROADMAP.md</code> 记录变更和验证结果。</p>
           <ul>

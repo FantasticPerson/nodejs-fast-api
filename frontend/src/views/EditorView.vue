@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import AiAssistPanel from '../components/AiAssistPanel.vue';
 import CodeEditor from '../components/CodeEditor.vue';
 import {
   addParam,
@@ -17,9 +18,11 @@ import {
 import { buildCurl, methodClass, runtimeUrl } from '../lib/ui.js';
 import { SCRIPT_API_QUICK_REFERENCE, extractLibraryMethods } from '../lib/script-completion.js';
 import { state } from '../store.js';
+import { notify } from '../workspace.js';
 
 const sqlEditor = ref(null);
 const scriptEditor = ref(null);
+const aiOpen = ref(false);
 
 const editor = computed(() => state.editor);
 const isScript = computed(() => editor.value?.engine === 'script');
@@ -33,6 +36,13 @@ const httpAllowlistHint = computed(() => {
     ? `当前白名单：${allowlist.join('、')}`
     : '服务端未配置 SCRIPT_HTTP_ALLOWLIST，外部请求会被拒绝';
 });
+
+watch(
+  () => editor.value?.engine,
+  () => {
+    aiOpen.value = false;
+  }
+);
 
 function clearPreviewResult() {
   editor.value.renderResponse = null;
@@ -49,6 +59,18 @@ function clearScriptLogs() {
 
 function insertScript(snippet, caretOffset) {
   scriptEditor.value?.insertSnippet(snippet, caretOffset);
+}
+
+function applyAiCode(code) {
+  if (!editor.value || !String(code || '').trim()) return;
+  const next = String(code).trim();
+  if (editor.value.engine === 'script') editor.value.scriptCode = next;
+  else editor.value.sql = next;
+  editor.value.renderResponse = null;
+  editor.value.testResponse = null;
+  editor.value.scriptLogs = [];
+  aiOpen.value = false;
+  notify('已用 AI 生成结果替换当前代码', 'success');
 }
 
 function libraryMethods(library) {
@@ -158,8 +180,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               <el-button size="small" text @click="sqlEditor?.insertSnippet('#{name}')"># 绑定</el-button>
               <el-button size="small" text @click="sqlEditor?.insertSnippet('<if test=&quot;name != null and name != \'\'&quot;>\n  AND column_name = #{name}\n</if>')">&lt;if&gt;</el-button>
               <el-button size="small" text @click="sqlEditor?.insertSnippet('<foreach collection=&quot;ids&quot; item=&quot;id&quot; separator=&quot;,&quot;>\n  #{id}\n</foreach>')">&lt;foreach&gt;</el-button>
+              <el-button size="small" text class="ai-trigger" @click="aiOpen = !aiOpen">{{ aiOpen ? '收起 AI' : 'AI 写 SQL' }}</el-button>
             </div>
           </div>
+          <AiAssistPanel
+            v-if="aiOpen"
+            mode="sql"
+            :endpoint="editor"
+            :datasource-id="editor.datasourceId"
+            :configured="Boolean(state.config.ai?.configured)"
+            :model="state.config.ai?.model || ''"
+            @apply="applyAiCode"
+            @close="aiOpen = false"
+          />
           <CodeEditor ref="sqlEditor" v-model="editor.sql" mode="sql" />
           <div class="code-help">
             <span><b>#{name}</b> 安全绑定参数</span>
@@ -177,8 +210,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               <el-button size="small" text @click="insertScript('const data = await api.get(\'/users/1\');\n')">api.get</el-button>
               <el-button size="small" text @click="insertScript('const response = await http.post(\'https://api.example.com/path\', { body: {  } });\n')">http.post</el-button>
               <el-button size="small" text @click="insertScript('const response = await http.fetch(\'https://api.example.com/path\');\n')">http.fetch</el-button>
+              <el-button size="small" text class="ai-trigger" @click="aiOpen = !aiOpen">{{ aiOpen ? '收起 AI' : 'AI 写脚本' }}</el-button>
             </div>
           </div>
+          <AiAssistPanel
+            v-if="aiOpen"
+            mode="script"
+            :endpoint="editor"
+            :datasource-id="editor.datasourceId"
+            :configured="Boolean(state.config.ai?.configured)"
+            :model="state.config.ai?.model || ''"
+            @apply="applyAiCode"
+            @close="aiOpen = false"
+          />
           <CodeEditor
             ref="scriptEditor"
             v-model="editor.scriptCode"

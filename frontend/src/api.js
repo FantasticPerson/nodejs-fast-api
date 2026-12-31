@@ -106,6 +106,7 @@ export const api = {
     }),
   renderSql: (input) => request('/console/render', { method: 'POST', body: input }),
   runSql: (input) => request('/console/run', { method: 'POST', body: input }),
+  generateAi: (input) => request('/ai/generate', { method: 'POST', body: input }),
   clearLogs: () => request('/logs', { method: 'DELETE' }),
   openApiSpecUrl: () => `${location.origin}${API_PREFIX}/openapi.json`
 };

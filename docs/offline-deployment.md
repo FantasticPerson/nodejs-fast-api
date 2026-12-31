@@ -200,6 +200,10 @@ QUERY_TIMEOUT_MS=30000
 SCRIPT_TIMEOUT_MS=30000
 SCRIPT_HTTP_ALLOWLIST=
 SCRIPT_WORKER_MEMORY_MB=128
+AI_BASE_URL=
+AI_API_KEY=
+AI_MODEL=
+AI_TIMEOUT_MS=60000
 PLUGINS_DIR=plugins
 CORS_ORIGIN=*
 ```
@@ -214,6 +218,7 @@ CORS_ORIGIN=*
 - `QUERY_TIMEOUT_MS=0` 表示关闭全局查询超时。
 - `SCRIPT_TIMEOUT_MS` 是脚本接口默认执行超时；接口级 `timeoutMs` 可覆盖。
 - `SCRIPT_HTTP_ALLOWLIST` 为空时脚本接口不能访问任何外部 HTTP。需要调用外部服务时填写逗号分隔的域名，并同时开启接口的「允许外部 HTTP」。
+- AI 辅助编写使用 OpenAI Chat Completions 兼容接口。`AI_BASE_URL` 留空时默认 `https://api.openai.com/v1`；内网部署可填写内部 vLLM / Ollama 或网关地址。`AI_API_KEY` 或 `AI_MODEL` 为空时 AI 功能关闭，密钥不会返回给浏览器。
 - `PLUGINS_DIR` 指向可信服务端插件目录。插件文件由部署人员维护，修改后需要重启进程。
 - `STATE_DB` 默认是 `data/state.sqlite`，一般不需要显式配置。
 - `STATE_FILE` 默认是 `data/state.json`，只用于首次迁移旧状态，迁移后保留原文件。
